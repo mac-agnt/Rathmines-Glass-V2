@@ -1,6 +1,7 @@
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
 import "../../../styles/home.css";
 import { Btn, Card, IconBtn } from "../../../components/ui";
+import { useOps } from "../../../ops/store";
 import { Ico } from "../work/Ico";
 import * as M from "./model";
 import { Status } from "./parts";
@@ -12,9 +13,10 @@ const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean)
    so removing it plays out like every other widget. */
 export default function BriefWidget({ v, index = 0, leaving, onRemove }: { v: any; index?: number; leaving?: boolean; onRemove?: () => void }) {
   const b = v.brief;
-  const D = M.DATA;
-  const open: number = b.openCount;
-  const marks = D.needs.map((n) => M.isDone(n, b.done || {}, b.resolved || {}, b.approved || {}));
+  const { data } = useOps();
+  const D = useMemo(() => M.build(data), [data]);
+  const marks = D.needs.map((n) => !!n.closed || M.isDone(n, b.done || {}, b.resolved || {}, b.approved || {}));
+  const open = marks.filter((m) => !m).length;
   const handled = marks.filter(Boolean).length;
   return (
     <Card
@@ -55,7 +57,7 @@ export default function BriefWidget({ v, index = 0, leaving, onRemove }: { v: an
         }>
           Listen
         </Btn>
-        <span className={open ? undefined : "is-clear"}>{open ? open + " need you" : "All clear"}</span>
+        <span className={open ? undefined : "is-clear"}>{open ? open + (open === 1 ? " needs you" : " need you") : "All clear"}</span>
       </div>
     </Card>
   );

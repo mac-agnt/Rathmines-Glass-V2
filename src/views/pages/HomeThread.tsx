@@ -8,7 +8,7 @@ import { Ico } from "./work/Ico";
 /* Home's conversation. Your questions sit on the right; Pulse answers on the left as the agent
    it is: its ball goes to work while the tool runs, the answer is written out word by word the
    first time you see it (its verdict first, in ink), then the figures it rests on draw
-   themselves in, a confirmation for write tools, and one primary action with a quiet second. */
+   themselves in, and one primary action with a quiet second. */
 
 type Cell = { v: string };
 type Action = { label: string; bg: string; run: () => void };
@@ -22,9 +22,6 @@ type Msg = {
   hasTable?: boolean;
   cols?: string[];
   rows?: { cells: Cell[] }[];
-  hasConfirm?: boolean;
-  confirmSummary?: string;
-  confirmHash?: string;
   hasActions?: boolean;
   actions?: Action[];
 };
@@ -248,18 +245,6 @@ function PulseMsg({ m, id, played }: { m: Msg; id: string; played: Set<string> }
           />
         )}
         {r.done && m.hasTable && !figures && <Rows cols={m.cols || []} rows={m.rows || []} source={m.tool} />}
-        {r.done && m.hasConfirm && (
-          <div className="hm-confirm">
-            <div className="hm-confirm-head">
-              <Chip tone="accent" dot>
-                Needs your yes
-              </Chip>
-              <small>{m.confirmHash}</small>
-            </div>
-            <p>{m.confirmSummary}</p>
-            <Actions actions={m.actions || []} />
-          </div>
-        )}
         {r.done && m.hasActions && <Actions actions={m.actions || []} />}
       </div>
     </div>

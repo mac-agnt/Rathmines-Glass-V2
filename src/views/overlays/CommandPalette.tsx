@@ -102,7 +102,7 @@ export default function CommandPalette({ v }: Props) {
       <div className="ad-pal" role="dialog" aria-modal="true" aria-label="Search and commands" onClick={v.stop}>
         <div className="ad-pal-search">
           <Ico d={SEARCH} size={18} sw={1.9} />
-          <input value={v.query ?? ""} onChange={v.setQuery} onKeyDown={onKey} autoFocus placeholder="Search records, work, agents and actions" aria-label="Search" />
+          <input value={v.query ?? ""} onChange={v.setQuery} onKeyDown={onKey} autoFocus placeholder="Search jobs, customers, agents and actions" aria-label="Search" />
           {q && (
             <IconBtn label="Clear search" onMouseDown={keep} onClick={v.clearQuery}>
               <Ico d={X} size={11} sw={2.6} />
@@ -152,7 +152,7 @@ export default function CommandPalette({ v }: Props) {
 
               <section className="ad-pal-sec" style={{ "--i": 1 } as CSSProperties}>
                 <div className="ad-pal-sec-head">
-                  <span>Frequently used</span>
+                  <span>Live now</span>
                 </div>
                 <div className="ad-pal-chips">
                   {list(v.palFrequent).map((f) => (
@@ -257,7 +257,7 @@ export default function CommandPalette({ v }: Props) {
                 <Empty
                   icon={<Ico d={SEARCH} size={18} sw={1.9} />}
                   title="Nothing you can see matches that"
-                  sub="Results are filtered to your grants. Press ⌘↵ to ask Helios instead."
+                  sub="Try a job number or a customer name, or press ⌘↵ to ask Helios."
                 />
               )}
             </>

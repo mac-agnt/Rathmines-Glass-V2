@@ -12,7 +12,7 @@ type Props = {
 const eur = (n: number) => "€" + Math.round(n).toLocaleString("en-IE");
 const TAGS = ["High", "Medium", "Low"];
 const tagTone = (t?: string): Tone => (t === "High" ? "bad" : t === "Medium" ? "warn" : "neutral");
-const WHO = ["me", "aoife", "tom", "niamh", "seamus"];
+const WHO = ["me", "danielle", "mark", "niamh", "sean"];
 
 export function Avatar({ who, size = 22 }: { who: string; size?: number }) {
   const p = PEOPLE[who];

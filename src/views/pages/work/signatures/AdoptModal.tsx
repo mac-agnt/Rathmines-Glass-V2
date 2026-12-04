@@ -134,7 +134,7 @@ export function AdoptModal({ onClose, onAdopt }: { onClose: () => void; onAdopt:
   return (
     <Modal
       title="Adopt your signature"
-      sub="How your signature and initials appear on everything you sign in Pulse."
+      sub="How your signature and initials appear on documents in this demo."
       onClose={onClose}
       foot={<>
         <Btn onClick={onClose}>Cancel</Btn>
@@ -170,7 +170,7 @@ export function AdoptModal({ onClose, onAdopt }: { onClose: () => void; onAdopt:
             <button className="sg-pad-clear" onClick={clear} disabled={!ink}>Clear</button>
           </div>
         )}
-        <p className="sg-legal">By adopting, you agree this mark is your electronic signature and binds you the same way a handwritten one does, under the Electronic Commerce Act 2000.</p>
+        <p className="sg-legal">Signatures here are simulated. This mark is not a legal electronic signature and binds nobody.</p>
       </div>
     </Modal>
   );

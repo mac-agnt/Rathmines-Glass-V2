@@ -1,7 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as RPointerEvent } from "react";
 import { Btn, IconBtn, PageHead, Seg } from "../../../../components/ui";
 import "../../../../styles/calendar.css";
 import { usePersist } from "../../../../components/usePersist";
+import "../../../../styles/ops-work.css";
+import { actions, openJob, useOps } from "../../../../ops/store";
+import { Sim } from "../../../../ops/ui";
+import type { PersonId } from "../../../../ops/types";
 import { Ico, type IcoName } from "../Ico";
 import * as M from "./model";
 import { MiniMonth, MonthView } from "./parts";
@@ -15,9 +19,9 @@ type Drag = {
 };
 type Draft = { date: string; a: number; b: number };
 
-const SHOW0: Show = { meeting: true, call: true, routine: true, focus: true, weekends: true };
-const KINDS: M.Kind[] = ["meeting", "call", "routine", "focus"];
-const KIND_ICON: Record<M.Kind, IcoName> = { meeting: "users", call: "video", routine: "sparkle", focus: "clock" };
+const SHOW0: Show = { visit: true, meeting: true, call: true, routine: true, focus: true, weekends: true };
+const KINDS: M.Kind[] = ["visit", "meeting", "call", "routine", "focus"];
+const KIND_ICON: Record<M.Kind, IcoName> = { visit: "pin", meeting: "users", call: "video", routine: "sparkle", focus: "clock" };
 
 function useNarrow(q: string) {
   const [m, setM] = useState(() => window.matchMedia(q).matches);
@@ -40,6 +44,12 @@ function Avatar({ who, size = 22 }: { who: string; size?: number }) {
   );
 }
 
+/* Up next is the office task list from the job records; pins and time blocks are this calendar's own. */
+type CalTask = { id: string; title: string; due: string; leverage: number; priority: "High" | "Medium"; mins: number; done: boolean; pinned?: number; block?: string; job?: string };
+const WEIGHT: Record<string, [number, number]> = { callback: [5, 15], quote: [5, 45], remake: [5, 30], deposit: [4, 15], balance: [4, 15], fitting: [4, 15], review: [4, 30], general: [3, 30] };
+const byLeverage = (a: CalTask, b: CalTask) => b.leverage - a.leverage || a.due.localeCompare(b.due);
+const byDue = (a: CalTask, b: CalTask) => a.due.localeCompare(b.due) || b.leverage - a.leverage;
+
 const VIEWS: { id: M.View; label: string }[] = [
   { id: "day", label: "Day" },
   { id: "week", label: "Week" },
@@ -50,20 +60,40 @@ const VIEWS: { id: M.View; label: string }[] = [
    task list beside it. Frontend only; state lasts for the session. */
 export default function Calendar({ v }: { v: any }) {
   void v;
+  const { data } = useOps();
   const today = M.todayDate();
   const todayKey = M.ymd(today);
 
   const [view, setView] = usePersist<M.View>("cal:view", "week");
   const [anchorKey, setAnchorKey] = usePersist<string>("cal:anchor", todayKey);
-  const [events, setEvents] = usePersist<M.Ev[]>("cal:events", []);
+  const [stored, setEvents] = usePersist<M.Ev[]>("cal:events", []);
   const [checks, setChecks] = usePersist<M.Check[]>("cal:checks", []);
   const [filled, setFilled] = usePersist<string[]>("cal:filled", []);
-  const [tasks, setTasks] = usePersist<M.Task[]>("cal:tasks", M.seedTasks);
+  const [pins, setPins] = usePersist<string[]>("cal:pins", []);
   const [show, setShow] = usePersist<Show>("cal:show", SHOW0);
-  const [who, setWho] = usePersist<"mine" | "everyone">("cal:who", "mine");
+  const [who, setWho] = usePersist<"mine" | "everyone">("cal:who", "everyone");
   const [sortBy, setSortBy] = usePersist<"leverage" | "due">("cal:sort", "leverage");
   const [openOnly, setOpenOnly] = usePersist<boolean>("cal:open", true);
   const [prioOnly, setPrioOnly] = usePersist<boolean>("cal:prio", false);
+
+  /* Site visits are read from the job records every time. The stored copy is kept in step
+     so the top bar sees the same diary. */
+  const visits = useMemo(() => M.visitEvents(data), [data]);
+  const events = useMemo(() => stored.filter((e) => !e.appt).concat(visits), [stored, visits]);
+  useEffect(() => setEvents((es) => es.filter((e) => !e.appt).concat(visits)), [visits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tasks: CalTask[] = useMemo(
+    () =>
+      data.tasks.map((t) => {
+        const [leverage, mins] = WEIGHT[t.kind] || WEIGHT.general;
+        const due = t.due.slice(0, 10);
+        const at = pins.indexOf(t.id);
+        return {
+          id: t.id, title: t.title, due, leverage, mins, job: t.jobId, done: t.status === "done",
+          priority: due <= todayKey ? "High" : "Medium", pinned: at < 0 ? undefined : at, block: stored.find((e) => e.task === t.id)?.id,
+        };
+      }),
+    [data.tasks, pins, stored, todayKey],
+  );
 
   const anchor = M.parse(anchorKey);
   const [query, setQuery] = useState("");
@@ -150,7 +180,7 @@ export default function Calendar({ v }: { v: any }) {
   const visible = (e: M.Ev) => show[e.kind] && (who === "everyone" || !e.who || e.who.includes("me"));
   const dim = (title: string) => !!q && !title.toLowerCase().includes(q);
   const past = (e: M.Ev) => e.date < todayKey || (e.date === todayKey && e.end <= now);
-  const taskVisible = (t: M.Task) =>
+  const taskVisible = (t: CalTask) =>
     (!openOnly || !t.done || !!justDone[t.id]) && (!prioOnly || t.priority === "High") && (!q || t.title.toLowerCase().includes(q));
 
   const go = (d: Date) => {
@@ -178,19 +208,19 @@ export default function Calendar({ v }: { v: any }) {
   const removeEv = (id: string) => {
     const ev = events.find((e) => e.id === id);
     if (!ev) return;
-    setEvents((es) => es.filter((e) => e.id !== id));
-    if (ev.task) setTasks((ts) => ts.map((t) => (t.id === ev.task ? { ...t, block: undefined } : t)));
     setPop(null);
-    say("Deleted “" + ev.title + "”", () => {
-      setEvents((es) => [...es, ev]);
-      if (ev.task) setTasks((ts) => ts.map((t) => (t.id === ev.task ? { ...t, block: ev.id } : t)));
-    });
+    if (ev.appt) {
+      actions.cancelAppointment(ev.appt);
+      return;
+    }
+    setEvents((es) => es.filter((e) => e.id !== id));
+    say("Deleted “" + ev.title + "”", () => setEvents((es) => [...es, ev]));
   };
 
   const toggleTask = (id: string) => {
     const t = tasks.find((x) => x.id === id);
     if (!t) return;
-    setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
+    actions.toggleTask(id);
     if (!t.done) {
       setJustDone((j) => ({ ...j, [id]: true }));
       window.setTimeout(() => setJustDone((j) => {
@@ -198,7 +228,7 @@ export default function Calendar({ v }: { v: any }) {
         delete n[id];
         return n;
       }), 900);
-      say("Done: " + t.title, () => setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: false } : x))));
+      say("Done: " + t.title, () => actions.toggleTask(id));
     }
   };
 
@@ -206,8 +236,7 @@ export default function Calendar({ v }: { v: any }) {
     const t = tasks.find((x) => x.id === taskId);
     if (!t) return;
     const id = M.uid("ev");
-    setEvents((es) => [...es.filter((e) => e.id !== t.block), { id, title: t.title, date, start, end: start + mins, kind: "focus", task: t.id, who: ["me"] }]);
-    setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, block: id } : x)));
+    setEvents((es) => [...es.filter((e) => e.task !== t.id), { id, title: t.title, date, start, end: start + mins, kind: "focus", task: t.id, job: t.job, who: ["me"] }]);
     setFlash(id);
     say("Blocked " + mins + " min for “" + t.title + "”");
   };
@@ -232,7 +261,7 @@ export default function Calendar({ v }: { v: any }) {
     const key = M.ymd(day);
     const startFrom = late ? 9 * 60 : Math.max(9 * 60, Math.ceil((M.nowMin() + 10) / 15) * 15);
     const busy = events.filter((e) => e.date === key && visible(e)).map((e) => [e.start, e.end] as [number, number]);
-    const picks = tasks.filter((t) => !t.done && !t.block).sort(M.byLeverage).slice(0, 4);
+    const picks = tasks.filter((t) => !t.done && !t.block).sort(byLeverage).slice(0, 4);
     const placed: M.Ev[] = [];
     picks.forEach((t) => {
       const len = M.clamp(t.mins, 30, 90);
@@ -242,7 +271,7 @@ export default function Calendar({ v }: { v: any }) {
         if (!clash) break;
         s = Math.ceil(clash[1] / 15) * 15;
       }
-      if (s + len <= 18 * 60) placed.push({ id: M.uid("ev"), title: t.title, date: key, start: s, end: s + len, kind: "focus", task: t.id, who: ["me"] });
+      if (s + len <= 18 * 60) placed.push({ id: M.uid("ev"), title: t.title, date: key, start: s, end: s + len, kind: "focus", task: t.id, job: t.job, who: ["me"] });
     });
     setView(view === "month" ? "week" : view);
     setAnchorKey(key);
@@ -252,7 +281,6 @@ export default function Calendar({ v }: { v: any }) {
     placed.forEach((ev, i) =>
       window.setTimeout(() => {
         setEvents((es) => [...es, ev]);
-        setTasks((ts) => ts.map((t) => (t.id === ev.task ? { ...t, block: ev.id } : t)));
         setFlash(ev.id);
       }, 300 + i * 420),
     );
@@ -266,6 +294,10 @@ export default function Calendar({ v }: { v: any }) {
   const evDown = (e: RPointerEvent<HTMLElement>, ev: M.Ev, mode: "move" | "resize", col: number) => {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (ev.appt && (ev.status !== "booked" || mode === "resize")) {
+      openPop(ev.id, (e.currentTarget.closest("[data-ev]") as HTMLElement).getBoundingClientRect());
+      return;
+    }
     const colEl = (e.currentTarget as HTMLElement).closest(".cl-col") as HTMLElement | null;
     dragRef.current = {
       id: ev.id, mode, x0: e.clientX, y0: e.clientY, col0: col, colW: colEl?.getBoundingClientRect().width || 120,
@@ -296,6 +328,13 @@ export default function Calendar({ v }: { v: any }) {
     dragRef.current = null;
     setDrag(null);
     if (!d) return;
+    if (d.moved && ev.appt) {
+      if (d.date !== ev.date || d.start !== ev.start) {
+        // The store checks the crew's diary, drafts the customer message and says what happened.
+        if (actions.reschedule(ev.appt, { date: d.date, start: M.hm(d.start), crew: (ev.who || []) as PersonId[] })) setFlash(ev.id);
+      }
+      return;
+    }
     if (d.moved) {
       if (d.date !== ev.date || d.start !== ev.start || d.end !== ev.end) {
         patchEv(ev.id, { date: d.date, start: d.start, end: d.end });
@@ -357,11 +396,11 @@ export default function Calendar({ v }: { v: any }) {
   };
   const pinDrop = (before?: string) => {
     if (!dragTask) return;
-    const order = tasks.filter((t) => t.pinned != null && t.id !== dragTask).sort((a, b) => a.pinned! - b.pinned!).map((t) => t.id);
+    const order = pins.filter((id) => id !== dragTask);
     const at = before ? order.indexOf(before) : -1;
     if (at < 0) order.push(dragTask);
     else order.splice(at, 0, dragTask);
-    setTasks((ts) => ts.map((t) => (order.includes(t.id) ? { ...t, pinned: order.indexOf(t.id) } : t)));
+    setPins(order);
     setDragTask(null);
     setPinOver(null);
   };
@@ -390,9 +429,9 @@ export default function Calendar({ v }: { v: any }) {
 
   /* ---------- side panel data ---------- */
   const pinned = tasks.filter((t) => t.pinned != null && taskVisible(t)).sort((a, b) => a.pinned! - b.pinned!);
-  const listed = tasks.filter((t) => t.pinned == null && taskVisible(t)).sort(sortBy === "leverage" ? M.byLeverage : M.byDue);
+  const listed = tasks.filter((t) => t.pinned == null && taskVisible(t)).sort(sortBy === "leverage" ? byLeverage : byDue);
   const openCount = tasks.filter((t) => !t.done).length;
-  const status = (t: M.Task): [string, string] => {
+  const status = (t: CalTask): [string, string] => {
     if (t.done) return ["Done", "ok"];
     const blk = t.block ? events.find((e) => e.id === t.block) : undefined;
     if (blk) return ["Blocked " + M.DOW[M.dow(M.parse(blk.date))] + " " + M.hm(blk.start), "accent"];
@@ -402,7 +441,7 @@ export default function Calendar({ v }: { v: any }) {
     return [n === 1 ? "Tomorrow" : "In " + n + " days", ""];
   };
 
-  const taskRow = (t: M.Task, inPin = false, i = 0) => {
+  const taskRow = (t: CalTask, inPin = false, i = 0) => {
     const [label, tone] = status(t);
     return (
       <div
@@ -449,8 +488,13 @@ export default function Calendar({ v }: { v: any }) {
             {t.priority === "High" && !t.done ? <em>High</em> : null}
           </small>
         </button>
+        {t.job && (
+          <button className="cl-unpin ow-cl-open" onClick={() => openJob(t.job!)} aria-label={"Open the job for " + t.title} title="Open the job">
+            <Ico d="chevronRight" size={11} sw={2.2} />
+          </button>
+        )}
         {inPin && (
-          <button className="cl-unpin" onClick={() => setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, pinned: undefined } : x)))} aria-label={"Unpin " + t.title} title="Unpin">
+          <button className="cl-unpin" onClick={() => setPins((ps) => ps.filter((id) => id !== t.id))} aria-label={"Unpin " + t.title} title="Unpin">
             <Ico d="x" size={11} sw={2.2} />
           </button>
         )}
@@ -474,8 +518,10 @@ export default function Calendar({ v }: { v: any }) {
           {e.series && <Ico d="repeat" size={11} sw={2} />}
         </div>
         <small>{M.hm(e.start)} to {M.hm(e.end)}</small>
-        {h >= 74 && (e.meet ? (
-          <small className="cl-ev-meta"><Ico d="video" size={12} /> Meet</small>
+        {h >= 74 && (e.appt ? (
+          <small className="cl-ev-meta"><Ico d="users" size={11} /> {(e.who || []).map((w) => M.PEOPLE[w]?.name.split(" ")[0] || w).join(" and ")}</small>
+        ) : e.meet ? (
+          <small className="cl-ev-meta"><Ico d="video" size={12} /> Video call</small>
         ) : e.agent ? (
           <small className="cl-ev-meta"><Ico d="sparkle" size={11} /> {e.agent}</small>
         ) : e.place ? (
@@ -492,7 +538,7 @@ export default function Calendar({ v }: { v: any }) {
   const thisWeek = M.ymd(M.weekStart(today));
   const weekEnd = M.ymd(M.addDays(M.weekStart(today), 6));
   const weekEvents = events.filter((e) => e.date >= thisWeek && e.date <= weekEnd && visible(e));
-  const byAgents = weekEvents.filter((e) => e.kind === "routine").length;
+  const siteVisits = weekEvents.filter((e) => e.kind === "visit").length;
   const overdue = tasks.filter((t) => !t.done && t.due < todayKey).length;
   const openMenu = (type: Menu["type"]) => (e: { currentTarget: HTMLElement }) => {
     if (menu?.type === type) return setMenu(null);
@@ -506,7 +552,7 @@ export default function Calendar({ v }: { v: any }) {
         title="Calendar"
         sub={
           <>
-            This week: {weekEvents.length} {weekEvents.length === 1 ? "event" : "events"}, {byAgents} run by agents · {openCount} open {openCount === 1 ? "task" : "tasks"}
+            This week: {siteVisits} site {siteVisits === 1 ? "visit" : "visits"} in {weekEvents.length} diary entries · {openCount} open {openCount === 1 ? "task" : "tasks"}
             {overdue ? <>, <span className="cl-meta-bad">{overdue} overdue</span></> : null}
           </>
         }
@@ -578,7 +624,7 @@ export default function Calendar({ v }: { v: any }) {
               <div className="cl-label">By {sortBy === "leverage" ? "leverage" : "due date"}</div>
               <div className="cl-tasks">
                 {listed.map((t, i) => taskRow(t, false, i))}
-                {!listed.length && <p className="cl-none">{q ? "No task matches that search." : "Nothing open. Good week."}</p>}
+                {!listed.length && <p className="cl-none">{q ? "No task matches that search." : "Nothing open."}</p>}
               </div>
             </div>
           </section>
@@ -674,6 +720,7 @@ export default function Calendar({ v }: { v: any }) {
                               data-flash={flash === e.id ? "1" : undefined}
                               data-moving={moving ? "1" : undefined}
                               data-open={pop?.id === e.id ? "1" : undefined}
+                              data-urgent={e.urgent ? "1" : undefined}
                               style={{ top: e.start * M.PX, height: h, left: "calc(" + (L.col / L.cols) * 100 + "% + 3px)", width: "calc(" + 100 / L.cols + "% - 6px)" }}
                               onPointerDown={(ev) => evDown(ev, e, "move", ci)}
                               onPointerMove={evMove}
@@ -681,7 +728,7 @@ export default function Calendar({ v }: { v: any }) {
                               onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
                             >
                               {evBody(e, h)}
-                              <span className="cl-resize" onPointerDown={(ev) => evDown(ev, e, "resize", ci)} aria-hidden="true" />
+                              {!e.appt && <span className="cl-resize" onPointerDown={(ev) => evDown(ev, e, "resize", ci)} aria-hidden="true" />}
                             </div>
                           );
                         })}
@@ -736,7 +783,7 @@ export default function Calendar({ v }: { v: any }) {
               {(["mine", "everyone"] as const).map((w) => (
                 <button key={w} type="button" role="menuitemradio" aria-checked={who === w} className="ui-menu-item" onClick={() => { setWho(w); setMenu(null); }}>
                   <span className="ui-menu-icon"><Ico d={w === "mine" ? "user" : "users"} size={15} /></span>
-                  <span className="ui-menu-label">{w === "mine" ? "Mine" : "Everyone at Kilbride Group"}</span>
+                  <span className="ui-menu-label">{w === "mine" ? "Mine" : "Everyone at Rathmines Glass"}</span>
                   {who === w && <Ico d="check" size={13} sw={2.4} className="cl-menu-check" />}
                 </button>
               ))}
@@ -773,15 +820,18 @@ export default function Calendar({ v }: { v: any }) {
             value={popEv.title}
             autoFocus={pop.fresh}
             onFocus={(e) => pop.fresh && e.currentTarget.select()}
-            onChange={(e) => patchEv(popEv.id, { title: e.target.value })}
+            readOnly={!!popEv.appt}
+            onChange={(e) => !popEv.appt && patchEv(popEv.id, { title: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && setPop(null)}
             aria-label="Title"
           />
           <div className="cl-pop-row"><Ico d="clock" size={14} /> {M.longDay(M.parse(popEv.date))} · {M.hm(popEv.start)} to {M.hm(popEv.end)}</div>
           {popEv.series && <div className="cl-pop-row"><Ico d="repeat" size={14} /> {M.repeatLabel(M.seriesDays(popEv.series) || [])}</div>}
           {popEv.place && <div className="cl-pop-row"><Ico d="pin" size={14} /> {popEv.place}</div>}
-          {popEv.meet && <div className="cl-pop-row"><Ico d="video" size={14} /> Google Meet</div>}
-          {popEv.agent && <div className="cl-pop-row"><Ico d="sparkle" size={14} /> Run by {popEv.agent}</div>}
+          {popEv.meet && <div className="cl-pop-row"><Ico d="video" size={14} /> Video call <Sim>Link simulated</Sim></div>}
+          {popEv.agent && <div className="cl-pop-row"><Ico d="sparkle" size={14} /> Run by {popEv.agent} <Sim /></div>}
+          {popEv.appt && popEv.status !== "booked" && <div className="cl-pop-row"><Ico d="check" size={14} /> {popEv.status === "onsite" ? "On site now, so it cannot be moved" : "Done, so it cannot be moved"}</div>}
+          {popEv.appt && popEv.status === "booked" && <div className="cl-pop-row"><Ico d="calendar" size={14} /> Drag to move. The customer message is drafted, never sent on its own</div>}
           {popEv.task && <div className="cl-pop-row"><Ico d="checkbox" size={14} /> Time blocked for a task in Up next</div>}
           {popEv.note && <p className="cl-pop-note">{popEv.note}</p>}
           {popEv.who && popEv.who.length > 0 && (
@@ -791,7 +841,7 @@ export default function Calendar({ v }: { v: any }) {
               ))}
             </div>
           )}
-          {popEv.kind !== "routine" && (
+          {popEv.kind !== "routine" && !popEv.appt && (
             <div className="cl-pop-kinds">
               <Seg
                 size="sm"
@@ -803,9 +853,9 @@ export default function Calendar({ v }: { v: any }) {
             </div>
           )}
           <div className="cl-pop-actions">
-            {popEv.meet && (
-              <Btn size="sm" variant="primary" icon={<Ico d="video" size={14} />} onClick={() => { setPop(null); say("Opening Meet for “" + popEv.title + "”"); }}>
-                Join Meet
+            {popEv.job && (
+              <Btn size="sm" variant="primary" onClick={() => { const id = popEv.job!; setPop(null); openJob(id, popEv.appt ? "visits" : "overview"); }}>
+                Open job
               </Btn>
             )}
             {popEv.kind === "routine" && (
@@ -816,8 +866,7 @@ export default function Calendar({ v }: { v: any }) {
                 onClick={() => {
                   const ev = popEv;
                   setPop(null);
-                  say((ev.agent || "The agent") + " is running “" + ev.title + "”");
-                  window.setTimeout(() => say(ev.title + " finished. Posted to Home."), 2600);
+                  say("Simulated run: " + (ev.agent || "the agent") + " on “" + ev.title + "”. Nothing was sent.");
                 }}
               >
                 Run now
@@ -832,9 +881,15 @@ export default function Calendar({ v }: { v: any }) {
               ) : null;
             })()}
             <div className="cl-grow" />
-            <IconBtn label="Delete event" className="cl-quiet cl-danger" onClick={() => removeEv(popEv.id)}>
-              <Ico d="bin" size={14} />
-            </IconBtn>
+            {popEv.appt ? (
+              <Btn size="sm" variant="danger" disabled={popEv.status !== "booked"} title={popEv.status !== "booked" ? "Only a booked visit can be cancelled" : undefined} onClick={() => removeEv(popEv.id)}>
+                Cancel visit
+              </Btn>
+            ) : (
+              <IconBtn label="Delete event" className="cl-quiet cl-danger" onClick={() => removeEv(popEv.id)}>
+                <Ico d="bin" size={14} />
+              </IconBtn>
+            )}
           </div>
         </div>
       )}

@@ -5,25 +5,19 @@ type Added = { id: string; label: string; template: string };
 
 /* Records › a record added with Add record (rail) or New record (the New menu). It sits
    under Records beside Ontology, Files and Contacts, the way an added dashboard sits under
-   Dashboards. It starts empty: Pulse can fill it from the tools it already reads. */
+   Dashboards. It is an empty preview: nothing fills it in this demo. */
 export default function RecordsCustom({ v }: { v: any }) {
   const r = v.rec?.custom as Added | null;
   if (!r) return null;
-  const fill = () => v.brief?.ask?.(`Fill “${r.label}” from the tools you read, using the ${r.template.toLowerCase()} layout.`);
   return (
     <div className="ui-page rc-page">
       <PageHead
         title={r.label}
-        sub={`${r.template} · added today. Every entry gets an id, an owner and an audit trail.`}
+        sub={`${r.template} · added for this session.`}
         actions={
-          <>
-            <Btn variant="ghost" onClick={v.rec?.removeCustom}>
-              Remove
-            </Btn>
-            <Btn variant="primary" onClick={fill}>
-              Ask Pulse to fill it
-            </Btn>
-          </>
+          <Btn variant="ghost" onClick={v.rec?.removeCustom}>
+            Remove
+          </Btn>
         }
       />
       <Empty
@@ -33,7 +27,7 @@ export default function RecordsCustom({ v }: { v: any }) {
           </svg>
         }
         title="Nothing in here yet"
-        sub="Pulse can pull the first entries from the tools it already reads, or you can add them by hand."
+        sub="This previews a new record type beside Ontology. Adding entries to it is not built in this demo."
       />
     </div>
   );

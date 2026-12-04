@@ -1,15 +1,17 @@
-import { BRIEF, BRIEF_SOURCES } from "../../../logic/briefData";
+import { BRIEF_SOURCES, BRIEF_WORDS } from "../../../logic/briefData";
 import { AGENT_DEFS } from "../../../logic/data";
+import type { OpsData } from "../../../ops/types";
 import * as Cal from "../work/calendar/model";
+import { buildBrief, type Words } from "./build";
 
-/* Types, text tokens and derived values for Home › Brief. Seeds live in logic/briefData.js. */
+/* Types, text tokens and derived values for Home › Brief. The content is built in build.ts. */
 
 export type Status = "calm" | "watch" | "act";
 export type Kind = "decision" | "deadline" | "overdue" | "risk";
 export type Tone = "up" | "down";
 export type Source = { name: string; abbr: string; tint: string; synced: string; failed?: string };
-/** done: mark handled with this label · ask: put the question to Helios · open: an Approvals id to view */
-export type Action = { label: string; done?: string; ask?: string; open?: string };
+/** done: mark handled with this label · ask: put the question to Helios · go: open the record or run a store action */
+export type Action = { label: string; done?: string; ask?: string; go?: () => void };
 export type Sync = { inbox?: string; approval?: string };
 export type Need = {
   id: string;
@@ -21,7 +23,14 @@ export type Need = {
   primary: Action;
   secondary?: Action;
   sync?: Sync;
+  /** Set when the records show it is handled, with what happened. */
+  closed?: string;
+  /** Its clause in the headline, its voice line and how urgent it is. */
+  line: string;
+  speak: string;
+  light: "red" | "amber";
 };
+export type Priority = { id: string; text: string; when: string; go: () => void };
 export type Stat = { label: string; value: string; delta: string; tone: Tone; note: string; source: string; spark: number[] };
 export type TagTone = "ok" | "warn" | "bad" | "accent" | "neutral";
 /** One thing that happened in an area, explained: who, what, why it matters, one action. */
@@ -62,6 +71,7 @@ export type BriefData = {
   status: Status;
   headline: string;
   needs: Need[];
+  priorities: Priority[];
   areas: Area[];
   team: { summary: string; people: TeamNote[] };
   agents: AgentNote[];
@@ -70,10 +80,19 @@ export type BriefData = {
 };
 type AgentDef = { id: string; name: string; shape: string; tint: string };
 
-export const DATA = BRIEF as unknown as BriefData;
+export const WORDS = BRIEF_WORDS as unknown as Words;
+export const build = (d: OpsData) => buildBrief(d, WORDS);
 export const SOURCES = BRIEF_SOURCES as Record<string, Source>;
 export const PEOPLE = Cal.PEOPLE;
-export const agentById = (id: string) => (AGENT_DEFS as unknown as AgentDef[]).find((a) => a.id === id);
+/* Used if an agent is missing from AGENT_DEFS, so its face and name still show. */
+const AGENT_NAMES: Record<string, AgentDef> = {
+  enquiry: { id: "enquiry", name: "Enquiry Agent", shape: "crown-pebble", tint: "#10282a" },
+  operations: { id: "operations", name: "Operations Agent", shape: "shield", tint: "#1b2430" },
+  dispatch: { id: "dispatch", name: "Dispatch Agent", shape: "low-dome", tint: "#2b1b1e" },
+  quotation: { id: "quotation", name: "Quotation Agent", shape: "executive-capsule", tint: "#2a2118" },
+  comms: { id: "comms", name: "Customer Communications Agent", shape: "offset-pebble", tint: "#241b2e" },
+};
+export const agentById = (id: string): AgentDef | undefined => (AGENT_DEFS as unknown as AgentDef[]).find((a) => a.id === id) || AGENT_NAMES[id];
 
 /* ---------- text ---------- */
 
@@ -116,13 +135,13 @@ export const doneLabel = (id: string, fallback: string | undefined, done: Record
 
 /** The brief's sections in reading order: the section bar and the voice both follow it. */
 export const SECTIONS: { id: string; tab: string }[] = [{ id: "needs", tab: "Needs you" }]
-  .concat(DATA.areas.map((a) => ({ id: a.id, tab: a.tab })))
+  .concat((["inbox", "messages", "money", "customers", "operations"] as AreaId[]).map((id) => ({ id, tab: WORDS.areas[id].tab })))
   .concat([{ id: "agents", tab: "Agents" }]);
 
 /** Which section a voice line belongs to, so the bar can follow the voice. */
 export const sectionOf = (target: string | null): string | null => {
   if (!target) return null;
-  if (DATA.needs.some((n) => n.id === target)) return "needs";
+  if (target.startsWith("n-")) return "needs";
   return SECTIONS.some((s) => s.id === target) ? target : null;
 };
 

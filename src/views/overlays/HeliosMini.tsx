@@ -2,10 +2,10 @@ import AgentFace from "../../components/AgentFace";
 import { InsightList, InsightTiles, leadFigure } from "../../components/insight";
 import { ORCH } from "../../logic/orgData";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { pickAnswer } from "../../logic/data";
 import { Btn, Chip, IconBtn, Menu, Seg, type MenuItem, type Tone } from "../../components/ui";
 import "../../styles/agents.css";
 import "../../styles/agent.css";
+import "../../styles/helios-mini.css";
 
 type Props = { v: any };
 type Answer = {
@@ -14,9 +14,7 @@ type Answer = {
   effect?: string;
   cols?: string[];
   rows?: string[][];
-  actions?: [string, number][];
-  confirm?: boolean;
-  confirmSummary?: string;
+  actions?: [string, number, (() => void)?][];
 };
 type Row = { name: string; meta: string; issue: string; bad: boolean };
 
@@ -131,7 +129,6 @@ export default function HeliosMini({ v }: Props) {
   const recent = list(v.miniRecent);
   const sugs = list(v.miniSuggestions);
   const draft = str(v.miniDraft);
-  const listening = str(v.miniMicStyle).includes("accent-soft");
   const seen = list(v.crumbs).slice(1).join(" › ") || titleCase(str(v.miniContext).replace(/^sees\s+/i, "")) || "this page";
 
   const askLater = useSendLater(draft, v.setMiniDraft, v.sendMini);
@@ -186,7 +183,7 @@ export default function HeliosMini({ v }: Props) {
         <div className="ag-mini-title">
           <div>
             <b>Helios</b>
-            <Chip tone="accent">Beta</Chip>
+            <Chip tone="accent">Demo</Chip>
           </div>
           <small>Sees {seen}</small>
         </div>
@@ -223,7 +220,7 @@ export default function HeliosMini({ v }: Props) {
             {v.miniEmpty ? (
               <div className="ag-hello">
                 <h3>{v.miniGreeting}</h3>
-                <p>Reads what you can see. Ask about this page, or pick one of these.</p>
+                <p>Answers from the demo records. Ask a question, or pick one of these.</p>
                 <div className="ag-picks">
                   {sugs.map((s, i) => (
                     <button key={str(s.label)} type="button" className="ag-pick" style={{ "--i": i } as CSSProperties} onClick={s.run}>
@@ -264,10 +261,8 @@ export default function HeliosMini({ v }: Props) {
                         <span className="ag-sr">Helios is typing</span>
                       </div>
                     );
-                  // The answer's rows and actions come from the same lookup that wrote its text.
-                  const q = i > 0 && isYou(thread[i - 1]) ? str(thread[i - 1].text) : "";
-                  const found = q ? (pickAnswer(q) as unknown as Answer) : null;
-                  const a = found && found.text === m.text ? found : null;
+                  // The rows and actions travel with the reply that wrote them.
+                  const a: Answer | null = m.answer || null;
                   const rows = a ? answerRows(a) : { kv: false, items: [] as Row[] };
                   const acts = a ? [...(a.actions || [])].sort((x, y) => y[1] - x[1]) : [];
                   return (
@@ -298,18 +293,10 @@ export default function HeliosMini({ v }: Props) {
                             })}
                           />
                         ))}
-                      {a?.confirm && a.confirmSummary && (
-                        <div className="ag-ans-hold">
-                          <Chip tone="warn" dot>
-                            Waits for your yes
-                          </Chip>
-                          <p>{a.confirmSummary}</p>
-                        </div>
-                      )}
                       {acts.length > 0 && (
                         <div className="ag-ans-acts">
-                          {acts.map(([label, primary]) => (
-                            <Btn key={label} size="sm" variant={primary ? "primary" : "secondary"} onClick={() => askLater(label)}>
+                          {acts.map(([label, primary, run]) => (
+                            <Btn key={label} size="sm" variant={primary ? "primary" : "secondary"} onClick={() => (run ? run() : askLater(label))}>
                               {label}
                             </Btn>
                           ))}
@@ -339,7 +326,7 @@ export default function HeliosMini({ v }: Props) {
               </div>
             )}
             <div className="ag-composer">
-              <IconBtn label="Attach a record or file" onClick={v.miniAttach}>
+              <IconBtn label="Search records" onClick={v.miniAttach}>
                 <Icon d={P.clip} size={15} w={1.8} />
               </IconBtn>
               <input
@@ -347,19 +334,19 @@ export default function HeliosMini({ v }: Props) {
                 value={draft}
                 onChange={v.setMiniDraft}
                 onKeyDown={v.onMiniKey}
-                placeholder={listening ? "Listening…" : "Ask your business anything"}
+                placeholder="Ask your business anything"
                 aria-label="Ask Helios"
               />
-              <IconBtn label={listening ? "Stop dictating" : "Dictate"} className={listening ? "is-on" : undefined} onClick={v.miniDictate} aria-pressed={listening}>
+              <IconBtn label="Dictation is not connected in this demo" disabled>
                 <Icon d={P.mic} size={15} w={1.8} />
               </IconBtn>
               <button type="button" className={draft.trim() ? "ag-send is-ready" : "ag-send is-plain"} onClick={v.sendMini} aria-label="Send" title="Send">
                 <Icon className="is-up" d={P.up} size={16} w={2.2} />
               </button>
             </div>
-            <div className={cls("ag-mini-status", listening && "is-on")}>
+            <div className="ag-mini-status">
               <i />
-              {listening ? "Listening" : "Enter to send · reads only what you can see"}
+              Enter to send · answers from the demo records
             </div>
           </div>
         </>
@@ -381,11 +368,11 @@ export default function HeliosMini({ v }: Props) {
                 <div className="ag-wl-body">
                   {s.isEmpty && <div className="ag-wl-empty">{s.emptyText}</div>}
                   {list(s.rows).map((r, j) => (
-                    <div key={j} className="ag-wl-row">
+                    <button key={j} type="button" className="ag-wl-row hm-wl-row" onClick={r.go}>
                       <i className={r.isCheck ? undefined : "is-dot"} aria-hidden="true" />
                       <span>{r.title}</span>
                       {r.hasTag && <Chip tone={/high/i.test(str(r.tag)) ? "warn" : "neutral"}>{r.tag}</Chip>}
-                    </div>
+                    </button>
                   ))}
                   {s.hasLink && (
                     <Btn size="sm" variant="ghost" onClick={s.linkGo}>

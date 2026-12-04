@@ -7,7 +7,7 @@ import "../../styles/records.css";
 type Props = { v: any };
 
 const list = (x: unknown): any[] => (Array.isArray(x) ? x : []);
-/* The map template's thumbnail is a real map of the client's own locations. */
+/* The map template's thumbnail is a real map of the two Dublin locations. */
 const MAP_THUMB = Object.entries(PLACES).map(([name, at]) => ({ key: name, name, at, color: "var(--tc, var(--accent))" }));
 
 /** A tiny drawing of how a template lays its data out, tinted by --tc. */
@@ -180,7 +180,7 @@ export default function NewRecordDialog({ v }: Props) {
             className="rc-input"
             value={n.name ?? ""}
             onChange={n.setName}
-            placeholder="Casey Builders — 2026 framework"
+            placeholder="For example, heritage survey checklist"
             autoFocus
             autoComplete="off"
             onKeyDown={(e) => {

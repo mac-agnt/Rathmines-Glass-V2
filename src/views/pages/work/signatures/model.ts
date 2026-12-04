@@ -41,9 +41,9 @@ const WHERE = RAW.SIGN_WHERE as unknown as string;
 const SEEDS = RAW.SIGN_ENVELOPES as unknown as SeedEnv[];
 
 export const K = { envs: "sign:envelopes", open: "sign:open", filter: "sign:filter", toast: "sign:toast", mySig: "sign:signature" } as const;
-export const CASEY = "env-casey";
+export const LIVE = "env-studio";
 const DONE = "Completed. Signed copy filed in Canvas › Signed documents";
-const MESSAGE = "Hi, please review and sign where marked. Any questions, ring me on 021 435 2210. Martin";
+const MESSAGE = "Hi, please review and sign where marked. Any questions, ring the Rathmines office. Ali";
 
 /* ── time ─────────────────────────────────────────────── */
 export const MIN = 60000;
@@ -71,7 +71,7 @@ export function hex(seed: string, len: number) {
   while (out.length < len) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; out += (x >>> 0).toString(16).padStart(8, "0"); }
   return out.slice(0, len);
 }
-const codeFor = (id: string) => { const h = hex(id, 8).toUpperCase(); return `KB-${h.slice(0, 4)}-${h.slice(4)}`; };
+const codeFor = (id: string) => { const h = hex(id, 8).toUpperCase(); return `ES-${h.slice(0, 4)}-${h.slice(4)}`; };
 const ipFor = (s: string) => {
   const h = parseInt(hex(s, 7), 16);
   return `${[86, 89, 37, 78][h % 4]}.${(h >> 3) % 250 + 3}.${(h >> 11) % 250 + 3}.${(h >> 19) % 250 + 3}`;
@@ -199,7 +199,7 @@ function fileInCanvas(e: Envelope) {
     body: [
       ...(def ? [def.intro] : []),
       "Signed by " + names(e.signers) + ". Envelope " + e.code + ", completed " + fmtStamp(e.doneAt ?? Date.now()) + ".",
-      "The certificate of completion, with every view and signature and where it came from, is kept with this copy.",
+      "Signatures here are simulated for the demo and are not legally binding.",
     ],
   };
   getPersist<Doc[]>("canvas:docs", seedDocs);
@@ -279,12 +279,12 @@ export function walkOthers(id: string, firstDelay = 4000) {
     window.setTimeout(() => { armed.delete(key); signedBy(id, s.id); }, t0 + 6000);
   });
 }
-let caseyArmed = false;
-/** The seeded Casey envelope signs itself about 20 seconds after you first open it. */
-export function armCasey() {
-  if (caseyArmed) return;
-  caseyArmed = true;
-  walkOthers(CASEY, 14000);
+let liveArmed = false;
+/** In the demo, the other signer on the seeded quotation signs about 20 seconds after you first open it. */
+export function armLive() {
+  if (liveArmed) return;
+  liveArmed = true;
+  walkOthers(LIVE, 14000);
 }
 
 /* ── actions ──────────────────────────────────────────── */
@@ -303,7 +303,7 @@ export function send(id: string) {
     fields: x.fields.map((f) => ({ ...f, value: undefined })),
     audit: [...x.audit, { at: now, text: others.length ? `Sent to ${names(others)}` : "Ready for your signature" }],
   }));
-  toast(others.length ? `Sent to ${others.length} ${others.length === 1 ? "person" : "people"}` : "Ready for your signature");
+  toast(others.length ? `Simulated send to ${others.length} ${others.length === 1 ? "person" : "people"}. Nothing was emailed` : "Ready for your signature");
   walkOthers(id);
 }
 export function remind(id: string) {
@@ -311,8 +311,8 @@ export function remind(id: string) {
   const left = e?.signers.filter((s) => !s.me && s.state !== "signed") ?? [];
   if (!e || !left.length) return;
   const now = Date.now();
-  patch(id, (x) => ({ ...x, audit: [...x.audit, { at: now, text: `Reminder sent to ${names(left)}` }] }));
-  toast(`Reminder sent to ${names(left)}`);
+  patch(id, (x) => ({ ...x, audit: [...x.audit, { at: now, text: `Simulated reminder to ${names(left)}` }] }));
+  toast(`Simulated reminder to ${names(left)}. Nothing was emailed`);
 }
 export function voidEnv(id: string) {
   const now = Date.now();
@@ -337,8 +337,8 @@ export function addSigner(id: string, name: string, email: string): string {
     let fields = e.fields;
     /* On a document with a signature block, drop the signer's fields into their column. */
     if (e.doc.kind === "seed" && DOCS[e.doc.key]) {
-      const us = Math.max(0, DOCS[e.doc.key].sides.findIndex((x) => /Kilbride/i.test(x)));
-      const party = /@kilbridegroup\.ie$/i.test(email) ? us : 1 - us;
+      const us = Math.max(0, DOCS[e.doc.key].sides.findIndex((x) => /Rathmines Glass/i.test(x)));
+      const party = /@rathminesglass\.example\.ie$/i.test(email) ? us : 1 - us;
       if (!e.signers.some((x) => x.party === party)) {
         s = { ...s, party };
         fields = [...fields, ...blockFields(sid, party)];
@@ -436,23 +436,23 @@ export function download(e: Envelope) {
     ? `<h2>${esc(doc.title)}</h2><p>${esc(doc.intro)}</p>${pagesOf(doc).flat().map((c, i) => `<p><b>${i + 1}. ${esc(c[0])}</b><br>${esc(c[1])}</p>`).join("")}`
     : `<p>Source file: ${esc(src.kind === "seed" ? src.key : src.file)}</p>`;
   const audit = e.audit.map((a) => `<li>${fmtStamp(a.at)} · ${esc(a.text)}${a.where ? ` · ${esc(a.where)}` : ""}</li>`).join("");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(e.title)}, certificate of completion</title>`
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(e.title)}, simulated certificate</title>`
     + `<link href="https://fonts.googleapis.com/css2?family=Mrs+Saint+Delafield&display=swap" rel="stylesheet">`
     + `<style>body{font:14px/1.55 system-ui,sans-serif;color:#1f2327;max-width:760px;margin:40px auto;padding:0 24px}h1{font-size:22px;margin:0}`
     + `table{width:100%;border-collapse:collapse;margin:18px 0}td{border-top:1px solid #e2e5e8;padding:10px 8px;vertical-align:top;font-size:13px}`
     + `th{text-align:left;font-size:11px;color:#6c737a;font-weight:500;padding:0 8px 6px}.sig{font-family:"Mrs Saint Delafield",cursive;font-size:34px;color:#1d2b64}`
     + `small,.meta{color:#6c737a}code{font-size:12px;word-break:break-all}section{border-top:2px solid #1f2327;margin-top:28px;padding-top:12px}</style></head><body>`
-    + `<h1>Certificate of completion</h1><p class="meta">${esc(e.title)} · Envelope ${e.code} · Completed ${e.doneAt ? fmtStamp(e.doneAt) : ""}</p>`
+    + `<h1>Certificate of completion (simulated)</h1><p><b>Demo document. These signatures, addresses and times are simulated and are not legally binding.</b></p><p class="meta">${esc(e.title)} · Envelope ${e.code} · Completed ${e.doneAt ? fmtStamp(e.doneAt) : ""}</p>`
     + `<table><tr><th>Signer</th><th>Signature</th><th>Viewed</th><th>Signed</th></tr>${rows}</table>`
-    + `<p class="meta">Document hash (SHA-256)<br><code>${e.hash}</code></p><section>${body}</section>`
+    + `<p class="meta">Demo document reference<br><code>${e.hash}</code></p><section>${body}</section>`
     + `<section><b>Activity</b><ul>${audit}</ul></section></body></html>`;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${e.title} (signed).html`;
+  a.download = `${e.title} (simulated signature).html`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
-  toast("Downloaded the signed copy and certificate");
+  toast("Downloaded the simulated signed copy");
 }

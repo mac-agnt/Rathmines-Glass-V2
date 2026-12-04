@@ -32,7 +32,6 @@ const P = {
   tune: "M5.5 20v-5.5 M5.5 9.5V4 M12 20v-7.5 M12 7.5V4 M18.5 20v-4 M18.5 11V4 M3 12.5h5 M9.5 5.5h5 M16 14h5",
   retrain: "M20 11a8 8 0 1 0-2.3 5.7 M20 5v6h-6",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.6V12l3 1.8",
-  mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z M6 11a6 6 0 0 0 12 0 M12 17v3",
   up: "M12 19V5 M5 12l7-7 7 7",
   clip: "m20.5 11.5-8.2 8.2a5 5 0 0 1-7-7l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9",
   out: "M7 17 17 7 M8 7h9v9",
@@ -357,9 +356,6 @@ export default function Agents({ v }: Props) {
     if (top < box.scrollTop || top + on.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = Math.max(0, top - box.clientHeight / 2 + on.offsetHeight / 2);
   }, [key]);
 
-  // The mic state only shows in the logic's ready-made button style.
-  const listening = !v.agentHasDraft && str(v.agentPrimaryStyle).includes("accent-soft");
-
   const orgId = orgIdOf(agent);
   const showInOrg = () => {
     if (orgId) setOrgFocus(orgId);
@@ -377,7 +373,7 @@ export default function Agents({ v }: Props) {
   };
   const actions: MenuItem[] = [
     { label: "Tune agent", icon: <Icon d={P.tune} size={14} w={1.8} />, kbd: "T", onSelect: tune },
-    { label: "Retrain from the ontology", icon: <Icon d={P.retrain} size={13} />, kbd: "R", onSelect: retrain },
+    { label: "Preview new instructions", icon: <Icon d={P.retrain} size={13} />, kbd: "R", onSelect: retrain },
     { label: showInfo ? "Hide details" : "Show details", icon: <Icon d={P.info} size={14} w={1.8} />, kbd: "I", onSelect: toggleInfo },
     { label: "Show in org chart", icon: <Icon d={P.org} size={14} w={1.8} />, kbd: "O", onSelect: showInOrg },
     "divider",
@@ -603,11 +599,11 @@ export default function Agents({ v }: Props) {
           {!isGroup && drop && (
             <AgentWash as="section" state="complete" strong className="ag-live is-held is-done is-drop" aria-live="polite">
               {drop.phase === "up" ? (
-                <AgentProgress value={drop.pct} label={"Taking in " + drop.name} />
+                <AgentProgress value={drop.pct} label={"Noting " + drop.name} />
               ) : (
                 <p className="ag-live-line">
                   {drop.phase === "done" && <Icon d="m5 12.5 4.5 4.5L19 7.5" size={15} w={2.4} />}
-                  {drop.phase === "done" ? str(agent.name) + " has " + drop.name : "Drop it here to hand it to " + str(agent.name)}
+                  {drop.phase === "done" ? drop.name + " noted. Files are not uploaded or read in this demo" : "Drop it here to note it with " + str(agent.name)}
                 </p>
               )}
             </AgentWash>
@@ -689,23 +685,23 @@ export default function Agents({ v }: Props) {
           </div>
 
           <div className="ag-dock">
-            <div className={cls("ag-box", listening && "is-listening")}>
+            <div className="ag-box">
               <input
                 value={str(v.agentDraft)}
                 onChange={v.setAgentDraft}
                 onKeyDown={v.onAgentKey}
-                placeholder={listening ? "Listening…" : str(v.agentPlaceholder)}
+                placeholder={str(v.agentPlaceholder)}
                 aria-label={str(v.agentPlaceholder) || "Message"}
               />
               <div className="ag-box-bar">
                 <Menu
                   label="Add to the conversation"
                   items={[
-                    { label: "Attach a record", icon: <Icon d={P.clip} size={14} w={1.8} />, onSelect: v.miniAttach },
+                    { label: "Search records", icon: <Icon d={P.search} size={14} w={1.8} />, onSelect: v.miniAttach },
                     { label: "New agent", icon: <Icon d={P.plus} />, onSelect: v.openBuilder },
                   ]}
                   trigger={(open, toggle) => (
-                    <IconBtn label="Attach or create" onClick={toggle} aria-expanded={open} aria-haspopup="menu">
+                    <IconBtn label="Search or create" onClick={toggle} aria-expanded={open} aria-haspopup="menu">
                       <Icon d={P.plus} size={15} />
                     </IconBtn>
                   )}
@@ -719,12 +715,12 @@ export default function Agents({ v }: Props) {
                 </div>
                 <button
                   type="button"
-                  className={cls("ag-send", v.agentHasDraft ? "is-ready" : listening && "is-on")}
+                  className={v.agentHasDraft ? "ag-send is-ready" : "ag-send is-plain"}
                   onClick={v.agentPrimary}
-                  aria-label={str(v.agentPrimaryTitle) || "Send"}
-                  title={v.agentPrimaryTitle}
+                  disabled={!v.agentHasDraft}
+                  aria-label="Send"
+                  title={v.agentHasDraft ? "Send" : "Type a message to send. Dictation is not connected in this demo"}
                 >
-                  <Icon className="is-mic" d={P.mic} size={16} w={1.8} />
                   <Icon className="is-up" d={P.up} size={16} w={2.2} />
                 </button>
               </div>
@@ -845,7 +841,7 @@ function AgentDetails({ v, agent, status, tone, when, routine, routineName, memb
   // The same sections, as the strip's icons. Pressing one opens the column on that section.
   const sections = [
     { title: "Routine", d: P.clock, show: true },
-    { title: "Recent runs", d: "M4 12h4l2.5-6 3.5 12 2.5-6H20", show: runs.length > 0 || !!flow },
+    { title: "Recent runs", d: "M4 12h4l2.5-6 3.5 12 2.5-6H20", show: runs.length > 0 },
     { title: "Skills", d: "M12 3.5l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8Z", show: !!node },
     { title: "Permissions and gates", d: P.shield, show: !!node?.gate || stops.length > 0 || effects.length > 0 || tables.length > 0 },
     { title: "Members", d: P.org, show: members.length > 0 },
@@ -938,16 +934,8 @@ function AgentDetails({ v, agent, status, tone, when, routine, routineName, memb
         )}
       </Fold>
 
-      {(runs.length > 0 || flow) && (
-        <Fold title="Recent runs" {...fold("Recent runs")} meta={flow ? str(flow.runSummary) + " in the last 14" : undefined} style={{ "--i": i++ } as CSSProperties}>
-          {flow && (
-            <div className="ag-strip-runs" aria-label={`Last 14 runs: ${str(flow.runSummary)}`}>
-              {list(flow.runs).map((r, k) => (
-                <i key={k} className={"is-" + str(r.label)} style={{ "--i": k } as CSSProperties} />
-              ))}
-            </div>
-          )}
-          {runs.length > 0 ? (
+      {runs.length > 0 && (
+        <Fold title="Recent runs" {...fold("Recent runs")} meta="Simulated in this demo" style={{ "--i": i++ } as CSSProperties}>
             <div className="ag-runs">
               {runs.map((r, k) => (
                 <div key={k} className="ag-run">
@@ -964,13 +952,6 @@ function AgentDetails({ v, agent, status, tone, when, routine, routineName, memb
                 </div>
               ))}
             </div>
-          ) : (
-            flow && (
-              <p className="ag-run-last">
-                Last run {str(flow.lastRun)} · <span className={/partial|warn/.test(str(flow.result)) ? "is-warn" : /fail|invalid|dead/.test(str(flow.result)) ? "is-bad" : undefined}>{str(flow.result)}</span>
-              </p>
-            )
-          )}
         </Fold>
       )}
 
@@ -1008,7 +989,7 @@ function AgentDetails({ v, agent, status, tone, when, routine, routineName, memb
                 <li key={k}>
                   <Icon d={s.kind === "gate" ? P.shield : P.leave} size={14} w={1.8} />
                   <span>
-                    {s.kind === "gate" ? "Waits for a person: " : "Leaves Pulse: "}
+                    {s.kind === "gate" ? "Waits for a person: " : "Would leave Pulse: "}
                     <b>{s.text}</b>
                   </span>
                 </li>
@@ -1059,7 +1040,7 @@ function AgentDetails({ v, agent, status, tone, when, routine, routineName, memb
           Tune agent
         </Btn>
         <Btn variant="ghost" icon={<Icon d={P.retrain} size={13} />} onClick={onRetrain}>
-          Retrain from the ontology
+          Preview new instructions
         </Btn>
       </div>
     </div>

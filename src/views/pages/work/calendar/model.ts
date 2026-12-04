@@ -1,8 +1,12 @@
-import { CAL_CHECKLISTS, CAL_EVENTS, CAL_PEOPLE, CAL_SERIES, CAL_TASKS } from "../../../../logic/calendarData";
+import { CAL_CHECKLISTS, CAL_EVENTS, CAL_PEOPLE, CAL_SERIES } from "../../../../logic/calendarData";
+import { customerOf, jobOf, propertyOf, VISIT_LABEL } from "../../../../ops/selectors";
+import { getState } from "../../../../ops/store";
+import type { OpsData } from "../../../../ops/types";
 
-/* Types, dates and layout for Work › Calendar. Seeds live in logic/calendarData.js. */
+/* Types, dates and layout for Work › Calendar. The office diary is seeded in logic/calendarData.js;
+   site visits come live from the job records. */
 
-export type Kind = "meeting" | "call" | "routine" | "focus";
+export type Kind = "visit" | "meeting" | "call" | "routine" | "focus";
 export type View = "day" | "week" | "month";
 export type Ev = {
   id: string;
@@ -18,19 +22,13 @@ export type Ev = {
   meet?: boolean;
   note?: string;
   task?: string;
+  /** Set on site visits: the appointment and job in the ops store. */
+  appt?: string;
+  job?: string;
+  status?: "booked" | "onsite" | "done";
+  urgent?: boolean;
 };
 export type Check = { id: string; title: string; date: string; done?: boolean };
-export type Task = {
-  id: string;
-  title: string;
-  due: string;
-  leverage: number;
-  priority: "High" | "Medium" | "Low";
-  mins: number;
-  done?: boolean;
-  pinned?: number;
-  block?: string;
-};
 export type Person = { name: string; initials: string; tint: string };
 type Series = { id: string; title: string; kind: Kind; days: number[]; start: string; end: string; who?: string[]; agent?: string; place?: string; meet?: boolean; note?: string };
 type OneOff = { day: number; title: string; kind: Kind; start: string; end: string; who?: string[]; place?: string; meet?: boolean };
@@ -43,7 +41,7 @@ const DAY = 86400000;
 export const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-export const KIND_LABEL: Record<Kind, string> = { meeting: "Meeting", call: "Call", routine: "Agent routine", focus: "Focus block" };
+export const KIND_LABEL: Record<Kind, string> = { visit: "Site visit", meeting: "Meeting", call: "Call", routine: "Agent routine", focus: "Focus block" };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const ymd = (d: Date) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
@@ -101,7 +99,24 @@ export const uid = (p: string) => p + "-" + Date.now().toString(36) + (seq++).to
 /* ---------- seeding ---------- */
 const BASE = weekStart(todayDate());
 
-/** Everything that belongs to one week: series instances, one-off events and the all-day checklists. */
+/** Site visits from the job records, as diary entries. Cancelled ones are left out. */
+export function visitEvents(d: OpsData, from?: string, to?: string): Ev[] {
+  return d.appointments
+    .filter((a) => a.status !== "cancelled" && (!from || a.date >= from) && (!to || a.date <= to))
+    .map((a) => {
+      const j = jobOf(d, a.jobId);
+      const c = j ? customerOf(d, j) : undefined;
+      const place = j ? propertyOf(d, j) : undefined;
+      return {
+        id: "appt:" + a.id, appt: a.id, job: a.jobId, status: a.status as Ev["status"], urgent: a.type === "emergency",
+        title: VISIT_LABEL[a.type] + ": " + (c ? c.name : a.jobId), kind: "visit" as const, date: a.date,
+        start: toMin(a.start), end: toMin(a.start) + a.mins, who: a.crew as string[],
+        place: place ? place.address + ", " + place.area : undefined, note: [j?.title, a.note].filter(Boolean).join(". "),
+      };
+    });
+}
+
+/** Everything that belongs to one week: routines, office entries, site visits and the all-day checklists. */
 export function fillWeek(ws: Date): { events: Ev[]; checks: Check[] } {
   const events: Ev[] = [];
   const checks: Check[] = [];
@@ -127,14 +142,8 @@ export function fillWeek(ws: Date): { events: Ev[]; checks: Check[] } {
       start: toMin(e.start), end: toMin(e.end), who: e.who, place: e.place, meet: e.meet,
     });
   });
+  events.push(...visitEvents(getState().data, ymd(ws), ymd(addDays(ws, 6))));
   return { events, checks };
-}
-
-export function seedTasks(): Task[] {
-  const today = todayDate();
-  return (CAL_TASKS as any[]).map((t, i) => ({
-    id: "t" + i, title: t.title, due: ymd(addDays(today, t.due)), leverage: t.leverage, priority: t.priority, mins: t.mins,
-  }));
 }
 
 /* ---------- layout ---------- */
@@ -176,6 +185,3 @@ export function monthGrid(anchor: Date): Date[] {
   const start = weekStart(first);
   return Array.from({ length: 42 }, (_, i) => addDays(start, i));
 }
-
-export const byLeverage = (a: Task, b: Task) => b.leverage - a.leverage || a.due.localeCompare(b.due);
-export const byDue = (a: Task, b: Task) => a.due.localeCompare(b.due) || b.leverage - a.leverage;

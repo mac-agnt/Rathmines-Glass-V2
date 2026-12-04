@@ -4,6 +4,7 @@ import { usePersist } from "../../../../components/usePersist";
 import { Ico } from "../Ico";
 import { Modal } from "./AdoptModal";
 import * as M from "./model";
+import { Sim } from "../../../../ops/ui";
 
 const FILTERS: [M.Filter, string][] = [["all", "All"], ["waiting", "Waiting"], ["signed", "Signed"], ["drafts", "Drafts"]];
 const EMPTY: Record<M.Filter, [string, string]> = {
@@ -65,14 +66,14 @@ export function SignList({ v, list }: { v: any; list: M.Envelope[] }) {
             {` · ${signed} signed. Signed copies are filed in Canvas.`}
           </>
         }
-        actions={<Btn icon={<Ico d="folder" size={15} />} onClick={() => M.openSignedFolder(v)}>Signed documents</Btn>}
+        actions={<><Sim>Signatures and emails simulated</Sim><Btn icon={<Ico d="folder" size={15} />} onClick={() => M.openSignedFolder(v)}>Signed documents</Btn></>}
       />
 
       <div className={"sg-drop" + (over ? " is-over" : "")} onDragOver={onOver} onDragEnter={onOver} onDragLeave={onLeave} onDrop={onDrop}>
         <span className="sg-drop-tile"><Ico d="signDoc" size={22} sw={1.6} /></span>
         <div className="sg-drop-text">
           <h2>{over ? "Drop it to start an envelope" : "Drop a PDF here to send it for signature"}</h2>
-          <p>Contracts, proposals, NDAs, up to 40 MB. A photo of a page works too.</p>
+          <p>Quotations, work orders and supplier orders, up to 40 MB. A photo of a page works too. The file stays in this browser.</p>
         </div>
         <div className="sg-drop-actions">
           <Btn variant="primary" icon={<Ico d="upload" size={15} />} onClick={() => input.current?.click()} disabled={busy}>

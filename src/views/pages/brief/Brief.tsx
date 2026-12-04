@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import "../../../styles/brief.css";
+import "../../../styles/ops-work.css";
 import { Card } from "../../../components/ui";
+import { useOps } from "../../../ops/store";
 import { Ico } from "../work/Ico";
 import * as M from "./model";
 import {
@@ -15,7 +17,6 @@ type BriefApi = {
   approved: Record<string, unknown>;
   markDone: (id: string, label: string, sync?: M.Sync) => void;
   ask: (q: string) => void;
-  openApproval: (id: string) => void;
   autoplay: boolean;
   clearAutoplay: () => void;
 };
@@ -23,28 +24,30 @@ type BriefApi = {
 const rise = (i: number) => ({ "--i": i }) as CSSProperties;
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/* Dashboards › Briefing: the owner's morning brief. The story on the left, today on the
+/* Briefing: the office's morning brief. The story on the left, today on the
    right. The top is the thirty-second read (headline, voice note, Needs you); below it every
    area of the business is explained in full, with a sticky bar to move between them.
-   Seeds live in logic/briefData.js. Acting on anything writes through v.brief, so the
-   Action inbox, the Home pill and Agents › Approvals stay in step. */
+   It is built from the job records (build.ts), so acting on anything, here or elsewhere,
+   shows up on the next render. */
 export default function Brief({ v }: { v: any }) {
   const b = v.brief as BriefApi;
   const owner: string = v.greetingName || "";
-  const D = M.DATA;
+  const { data } = useOps();
+  const D = useMemo(() => M.build(data), [data]);
   const fill = (t: string) => M.fill(t, owner);
   const isDone = (x: { id: string; sync?: M.Sync }) => M.isDone(x, b.done, b.resolved, b.approved);
-  const marks = D.needs.map((n) => isDone(n));
-  const open = D.needs.filter((n) => !isDone(n));
+  const settled = (n: M.Need) => !!n.closed || isDone(n);
+  const marks = D.needs.map(settled);
+  const open = D.needs.filter((n) => !settled(n));
 
-  const coming = useMemo(() => M.upcoming(4), []);
+  const coming = useMemo(() => M.upcoming(4), [data]);
   const bars = useMemo(() => M.waveform(D.voice.script), [D]);
   const lines = useMemo<M.Line[]>(
     () =>
       D.voice.script
         .filter((l) => {
           const n = D.needs.find((x) => x.id === l.target);
-          return !n || !M.isDone(n, b.done, b.resolved, b.approved);
+          return !n || !(n.closed || M.isDone(n, b.done, b.resolved, b.approved));
         })
         .map((l) => ({ target: l.target, text: l.target === "coming" ? M.sayComing(coming) : M.fill(l.text, owner) })),
     [D, b.done, b.resolved, b.approved, owner, coming],
@@ -105,7 +108,7 @@ export default function Brief({ v }: { v: any }) {
   }, [voice.target]);
 
   const act = (id: string, a: M.Action, sync?: M.Sync) => {
-    if (a.open) return b.openApproval(a.open);
+    if (a.go) return a.go();
     if (a.ask) return b.ask(fill(a.ask));
     if (a.done) b.markDone(id, fill(a.done) + " · " + M.clock(), sync);
   };
@@ -140,17 +143,32 @@ export default function Brief({ v }: { v: any }) {
             <Card className="bf-card bf-needs" style={rise(1)}>
               <SectionHead icon={NEEDS_ICON} title="Needs you" count={open.length} aside={<NeedsProgress marks={marks} />} />
               <p className="bf-area-sum">
-                {open.length ? "Decisions only you can make. Everything else is handled or explained below." : "Nothing is waiting on you."}
+                {open.length ? "Decisions only the office can make. Everything else is explained below." : "Nothing is waiting on you."}
               </p>
               {open.length === 0 && <Briefed next={"tomorrow at " + D.compiledAt} />}
               <ol className="bf-needs-list">
                 {D.needs.map((n, i) => (
                   <NeedRow
-                    key={n.id} n={n} index={i + 1} done={marks[i]} label={M.doneLabel(n.id, n.primary.done, b.done)}
+                    key={n.id} n={n} index={i + 1} done={marks[i]} label={n.closed || M.doneLabel(n.id, n.primary.done, b.done)}
                     said={said(n.id)} fill={fill} onAct={act}
                   />
                 ))}
               </ol>
+              {D.priorities.length > 0 && (
+                <div className="ow-order">
+                  <h3>Suggested order for this morning</h3>
+                  <ol>
+                    {D.priorities.map((p) => (
+                      <li key={p.id}>
+                        <button type="button" onClick={p.go}>
+                          <span>{p.text}</span>
+                          <em data-late={p.when === "Overdue" ? "1" : undefined}>{p.when}</em>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
             </Card>
           </section>
 
@@ -164,7 +182,7 @@ export default function Brief({ v }: { v: any }) {
           <section className="bf-area" id="bf-agents" data-area="agents" data-say="agents" data-said={said("agents")} aria-label="Agents overnight">
             <Card className="bf-card" style={rise(4)}>
               <SectionHead icon={AGENTS_ICON} title="Agents overnight" count={D.agents.length} />
-              <p className="bf-area-sum">About {M.fmtMins(mins)} of work done before you woke. Nothing was sent without your yes.</p>
+              <p className="bf-area-sum">About {M.fmtMins(mins)} of office work prepared before you sat down. Nothing was sent or dispatched without approval.</p>
               <div className="bf-agents">
                 {D.agents.map((a) => (
                   <AgentRow key={a.id} a={a} fill={fill} />

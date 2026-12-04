@@ -13,23 +13,30 @@ import Work from "./pages/Work";
 import Records from "./pages/Records";
 import RecordsFiles from "./pages/RecordsFiles";
 import RecordsOntology from "./pages/RecordsOntology";
-import Activity from "./pages/Activity";
 import Settings from "./pages/Settings";
 import Agents from "./pages/Agents";
 import OrgChart from "./pages/agents/OrgChart";
-import RecordsContacts from "./pages/RecordsContacts";
 import RecordsCustom from "./pages/RecordsCustom";
 import RecordsData from "./pages/RecordsData";
-import ActivityDetail from "./pages/ActivityDetail";
 import RecordDetail from "./overlays/RecordDetail";
 import OpsBuilder from "./overlays/OpsBuilder";
-import AgentsApprovals from "./pages/AgentsApprovals";
+import Approvals from "../ops/pages/Approvals";
+import ActivityFeed from "../ops/pages/ActivityFeed";
 import HeliosMini from "./overlays/HeliosMini";
 import WorkViewer from "./overlays/WorkViewer";
 import AgentStudio from "./overlays/AgentStudio";
 import NewRecordDialog from "./overlays/NewRecordDialog";
 import CommandPalette from "./overlays/CommandPalette";
 import BackgroundGallery from "./overlays/BackgroundGallery";
+import EnquiryModal from "../ops/EnquiryModal";
+import OpsDrawer from "../ops/JobDrawer";
+import OpsModule, { isOpsPage } from "../ops/OpsModule";
+import Customers from "../ops/pages/Customers";
+import GlazierApp from "../ops/roles/GlazierApp";
+import WorkshopApp from "../ops/roles/WorkshopApp";
+import { goModule, roleOf, setUi, useOps } from "../ops/store";
+import { Mark, Toasts } from "../ops/ui";
+import { PERSON } from "../ops/fixtures";
 
 type Props = { v: any };
 
@@ -58,6 +65,8 @@ const byText = (sel: string, text: string) => [...document.querySelectorAll<HTML
 function createMenu(v: any): MenuItem[] {
   const work = (label: string) => v.side?.dash.find((i: any) => i.key === "Work")?.children?.find((c: any) => c.label === label);
   return [
+    { label: "New enquiry", kbd: "N", icon: <Gly d={ICONS.helios} />, onSelect: () => setUi({ enquiryForm: true }) },
+    { label: "Schedule measure-up", kbd: "M", icon: <Gly d={ICONS.visits} />, onSelect: () => goModule("schedule") },
     { label: "New task", kbd: "T", icon: <Gly d={ICONS.work} />, onSelect: () => thenPress(work("Tasks")?.go, () => byText(".tk-page .ui-head-actions button", "New task")) },
     { label: "New record", kbd: "R", icon: <Gly d={ICONS.records} />, onSelect: () => v.rec?.openNew?.() },
     { label: "New dashboard", kbd: "D", icon: <Gly d={ICONS.navDash} />, onSelect: () => v.side?.groups?.find((g: any) => g.key === "dashboards")?.add?.go() },
@@ -70,6 +79,17 @@ function createMenu(v: any): MenuItem[] {
 }
 
 export default function AppShell({ v }: Props) {
+  const { ui } = useOps();
+  const role = roleOf(ui.persona);
+  const me = PERSON[ui.persona];
+  if (role !== "office") {
+    return (
+      <div data-theme={v.theme} className="op-role" style={{"fontFamily":"var(--ui)","height":"calc(100 * var(--avh))","overflow":"hidden","background":"var(--bg)","color":"var(--ink)",...v.rootVars}}>
+        {role === "glazier" ? <GlazierApp toggleTheme={v.toggleTheme} /> : <WorkshopApp toggleTheme={v.toggleTheme} />}
+        <Toasts />
+      </div>
+    );
+  }
   return (
     <>
     <div data-theme={v.theme} style={{"fontFamily":"var(--ui)","position":"relative","display":"flex","height":"calc(100 * var(--avh))","overflow":"hidden","background":"var(--bg)","color":"var(--ink)",...v.rootVars}}>
@@ -78,12 +98,12 @@ export default function AppShell({ v }: Props) {
       </div>
       <nav data-rail-nav="1" style={css(v.railOuter)}>
         <div className={v.railOpen ? "rail-brand" : undefined} style={css(cat(v.railRowStyle, v.railOpen ? "" : "margin-bottom:18px"))}>
-          <button className={cx("ix0", "ix1")} onClick={v.toggleRail} title={v.railLabel} style={{"width":"36px","height":"36px","flex":"none","border":"0","borderRadius":"var(--cta-r,11px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","fontSize":"13px","fontWeight":"600","padding":"0","transition":"transform .2s var(--ease)"}}>
-            {"K"}
+          <button className={cx("ix0", "op-brandmark")} onClick={v.toggleRail} title={v.railLabel} aria-label={v.railLabel}>
+            <Mark size={36} />
           </button>
           <span style={css(v.brandStyle)}>
             <span style={{"display":"block","fontSize":"15px","fontWeight":"600","letterSpacing":"-.3px","color":"var(--ink)"}}>
-              {"Kilbride Group"}
+              {"Rathmines Glass"}
             </span>
             <span style={{"display":"block","marginTop":"2px","fontSize":"9px","fontWeight":"500","letterSpacing":".16em","color":"var(--accent)"}}>
               {"PULSE · OPERATIONS"}
@@ -145,10 +165,10 @@ export default function AppShell({ v }: Props) {
               <MeMini />
               <span style={css(v.brandStyle)}>
                 <span style={{"display":"block","fontSize":"14px","fontWeight":"500","color":"var(--ink)"}}>
-                  {"Martin Kilbride"}
+                  {me.name}
                 </span>
                 <span style={{"display":"block","marginTop":"2px","fontSize":"12px","color":"var(--faint)"}}>
-                  {"Kilbride Group · Owner"}
+                  {me.role}
                 </span>
               </span>
             </div>
@@ -175,18 +195,17 @@ export default function AppShell({ v }: Props) {
           {v.isBrief && <Brief v={v} />}
           {v.isWork && <Work v={v} />}
           {v.isRecords && <Records v={v} />}
-          {v.rec?.isContacts && <RecordsContacts v={v} />}
+          {v.rec?.isContacts && <Customers />}
           {v.rec?.isFiles && <RecordsFiles v={v} />}
           {v.rec?.isOntology && <RecordsOntology v={v} />}
           {v.rec?.isData && <RecordsData v={v} />}
           {v.rec?.isCustom && <RecordsCustom v={v} />}
-          {v.isActivity && <Activity v={v} />}
-          {v.act?.detailOpen && <ActivityDetail v={v} />}
+          {v.isActivity && <ActivityFeed />}
           {v.isSettings && <Settings v={v} />}
-          {v.isDashboard && <Metrics v={v} />}
+          {v.isDashboard && (isOpsPage(v.metricsAspect) ? <OpsModule id={v.metricsAspect} /> : <Metrics v={v} />)}
           {v.isAgents && !v.agentsApprovals && !v.agentsOrg && <Agents v={v} />}
           {v.agentsOrg && <OrgChart v={v} />}
-          {v.agentsApprovals && <AgentsApprovals v={v} />}
+          {v.agentsApprovals && <Approvals />}
         </div>
       </main>
       {v.showFab && (
@@ -211,6 +230,9 @@ export default function AppShell({ v }: Props) {
       {v.newRec?.open && <NewRecordDialog v={v} />}
       {v.paletteOpen && <CommandPalette v={v} />}
       {v.bgGallery?.open && <BackgroundGallery v={v} />}
+      <OpsDrawer />
+      <EnquiryModal />
+      <Toasts />
     </div>
     </>
   );

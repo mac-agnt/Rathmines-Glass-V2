@@ -31,9 +31,9 @@ const NAVS: [View, string, IcoName][] = [
 const FILTERS: [Filter, string][] = [["all", "All"], ["page", "Pages"], ["sheet", "Sheets"], ["tracker", "Trackers"], ["file", "Files"]];
 const ACCESS_OPTS: [Access, string, string][] = [
   ["me", "Only me", "Nobody else can open it"],
-  ["people", "Specific people", "Aoife, Tom and Niamh"],
-  ["company", "Company", "Everyone at Kilbride Group"],
-  ["public", "Anyone with the link", "No sign-in needed to view"],
+  ["people", "Specific people", "Danielle, Mark and Niamh"],
+  ["company", "Company", "Everyone at Rathmines Glass"],
+  ["public", "Anyone with the link", "Sharing is simulated in this demo"],
 ];
 
 const nameOf = (d: Doc) => d.title.trim() || "Untitled";
@@ -240,7 +240,7 @@ export default function Canvas({ v }: { v: any }) {
   const copyLink = (id: string) => {
     navigator.clipboard?.writeText(window.location.origin + "/canvas/" + id).catch(() => undefined);
     setMenu(null);
-    say("Link copied");
+    say("Demo link copied. Sharing is simulated");
   };
   const star = (id: string) => {
     const d = docs.find((x) => x.id === id);

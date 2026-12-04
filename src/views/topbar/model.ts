@@ -8,7 +8,7 @@ import { fillWeek, todayDate, weekStart, ymd, type Ev } from "../pages/work/cale
 
 export type Tone = "accent" | "bad" | "warn" | "ok" | "dim";
 export type Open = { page: string; extra?: Record<string, unknown>; label?: string };
-export type Act = { label: string; done?: string; ask?: string; busy?: string };
+export type Act = { label: string; done?: string; ask?: string; busy?: string; run?: () => void };
 export type Need = {
   key: string;
   /** The agent that raised it (an AGENT_DEFS id). */
@@ -26,6 +26,8 @@ export type Need = {
   act: Act;
   approval?: string;
   open?: Open;
+  /** Still true in the demo records. Once it is not, the need is gone. */
+  live?: () => boolean;
 };
 export type Meeting = { id: string; title: string; start: number; end: number; who: string[]; place?: string; meet?: boolean };
 export type Update = { id: string; who: string; person?: string; text: string; at: number; ask?: string; open?: Open };
@@ -98,11 +100,12 @@ export const NEEDS: Need[] = (NOTIFY.needs as SeedNeed[]).map((n) => ({
   act: n.act,
   approval: n.approval,
   open: n.open,
+  live: n.live,
 }));
 
 /** Open needs: not handled here or anywhere else in Pulse, and not snoozed. */
 export function openNeeds(resolved: Record<string, boolean>, approved: Record<string, boolean>, snoozed: Record<string, number>, now: number) {
-  return NEEDS.filter((n) => !resolved[n.key] && !(n.approval && approved[n.approval]) && !((snoozed[n.key] || 0) > now));
+  return NEEDS.filter((n) => (!n.live || n.live()) && !resolved[n.key] && !(n.approval && approved[n.approval]) && !((snoozed[n.key] || 0) > now));
 }
 
 /* ── updates ───────────────────────────────────────────────────────────── */

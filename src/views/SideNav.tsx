@@ -228,6 +228,7 @@ export default function SideNav({ side, open, create, onSearch }: { side: Side; 
           data-in={it.within ? "1" : undefined}
           aria-current={on ? "page" : undefined}
           aria-expanded={it.children && open ? exp : undefined}
+          aria-label={open ? undefined : it.label}
           style={{ "--i": i } as CSSProperties}
           onClick={() => (it.children && it.within && open ? toggle(it) : it.go())}
           onPointerEnter={(e) => {

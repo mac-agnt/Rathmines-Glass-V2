@@ -27,7 +27,7 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
       a.download = doc.title;
       a.click();
     } else {
-      const footer = signed ? "Signed electronically with Pulse Signatures. Certificate of completion filed in Canvas." : "Exported from Pulse Canvas";
+      const footer = signed ? "Simulated signature in a demo. Not a legally binding document." : "Exported from Pulse Canvas. Demo document.";
       downloadBlob(makePdf(clean, (path ? path + "  |  " : "") + (doc.pages || 1) + " pages", doc.body || [], footer), /\.pdf$/i.test(doc.title) ? doc.title : clean + ".pdf");
     }
     onToast("Downloading " + doc.title);
@@ -62,11 +62,11 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
             {signed && (
               <div className="cv-paper-sign">
                 <div>
-                  <span className="cv-script">Martin Kilbride</span>
-                  <small>Martin Kilbride, Kilbride Group</small>
+                  <span className="cv-script">Ali</span>
+                  <small>Ali, Rathmines Glass</small>
                 </div>
                 <div className="cv-paper-seal">
-                  <Ico d="shield" size={14} /> Signed with Pulse Signatures
+                  <Ico d="shield" size={14} /> Simulated signature, not binding
                 </div>
               </div>
             )}
@@ -81,7 +81,7 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
           </span>
           <div style={{ minWidth: 0 }}>
             <b>{doc.title}</b>
-            <span>{signed ? "Signed copy, filed automatically" : doc.url ? "Uploaded by you" : "Indexed for search"}</span>
+            <span>{signed ? "Simulated signed copy, filed automatically" : doc.url ? "Uploaded by you" : "Indexed for search"}</span>
           </div>
         </div>
         <dl className="cv-facts">

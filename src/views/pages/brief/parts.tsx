@@ -226,8 +226,8 @@ export function Briefed({ next }: { next: string }) {
         <Ico d="check" size={16} sw={2.6} />
       </span>
       <div>
-        <b>You're briefed.</b>
-        <span>That's everything that needed you. Next brief {next}.</span>
+        <b>You are briefed.</b>
+        <span>That is everything that needed you. Next brief {next}.</span>
       </div>
     </div>
   );
@@ -412,7 +412,7 @@ export function SectionBar({ active, counts, go }: { active: string; counts: Rec
 export function ComingCard({ list, said, i }: { list: M.Upcoming[]; said?: string; i: number }) {
   return (
     <div className="bf-say" data-say="coming" data-said={said}>
-      <Card className="bf-card" style={rise(i)} title="Coming up" meta="From your calendar">
+      <Card className="bf-card" style={rise(i)} title="Coming up" meta="From the office calendar">
         {list.map((u, k) => (
           <div className="bf-tl" key={u.id} data-next={k === 0 ? "1" : undefined} data-kind={u.kind}>
             <div className="bf-tl-when">

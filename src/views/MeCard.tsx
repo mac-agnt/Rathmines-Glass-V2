@@ -2,6 +2,7 @@ import { Seg } from "../components/ui";
 import { usePersist } from "../components/usePersist";
 import type { Ev } from "./pages/work/calendar/model";
 import * as M from "./topbar/model";
+import ViewSwitch from "../ops/ViewSwitch";
 import "../styles/me.css";
 
 /* The signed-in card at the foot of the rail: who you are and how reachable you
@@ -29,20 +30,11 @@ function useStatus() {
 
 const WORD: Record<M.Mode, string> = { available: "Available", focus: "Focus", away: "Away" };
 
-/** Avatar, name and role. The dot on the avatar is your status. */
+/** Who you are. The status square is the Change view menu. */
 export function MeRow() {
-  const { status } = useStatus();
   return (
     <div className="me-row">
-      <div className={"me-avatar is-" + status.mode} title={WORD[status.mode]}>
-        {M.ME.initials}
-      </div>
-      <div className="me-who">
-        <div className="me-name">{M.ME.name}</div>
-        <div className="me-role">
-          {M.ME.org} · {M.ME.role}
-        </div>
-      </div>
+      <ViewSwitch showName />
     </div>
   );
 }
@@ -66,12 +58,7 @@ export function MeStatus() {
   );
 }
 
-/** The collapsed rail's avatar, with the same status dot. */
+/** The collapsed rail's status square, with the same Change view menu. */
 export function MeMini() {
-  const { status } = useStatus();
-  return (
-    <div className={"me-avatar is-mini is-" + status.mode} title={M.ME.name + ", " + WORD[status.mode]}>
-      {M.ME.initials}
-    </div>
-  );
+  return <ViewSwitch />;
 }

@@ -37,7 +37,7 @@ export const SCENARIOS = RAW.SCENARIOS as unknown as Scenario[];
 export const DATA = RAW.DATA as unknown as Record<string, Module>;
 export const DB = RAW.DB as unknown as { name: string; blurb: string; syncs: string[] };
 export type Connector = {
-  id: string; name: string; status: "live" | "stopped"; need?: string; last: string; brings: string; note?: string;
+  id: string; name: string; status: "simulated" | "proposed" | "replaced"; last: string; brings: string; note?: string;
   holds: [string, string][]; feeds: string[]; by: string; how: string;
 };
 export const CONNECTORS = RAW.CONNECTORS as unknown as Connector[];

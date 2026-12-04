@@ -6,8 +6,8 @@ import * as M from "./model";
 
 /* Team today. The avatars in the top bar are the people working today, ringed by
    how recently they were active in Pulse. Opened, each person shows where they
-   are, what they have next from the calendar, and a one-line WhatsApp message
-   that goes out without leaving the page. */
+   are, what they have next from the calendar, and a one-line note to them that
+   stays in this browser. Nothing is sent. */
 
 const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 function Icon({ d, size = 14, stroke = 2 }: { d: string; size?: number; stroke?: number }) {
@@ -123,7 +123,7 @@ export default function TeamNow({ v }: { v: any }) {
                     <div className="tm-sent">
                       <Icon d={M.GLYPH.check} size={12} stroke={2.6} />
                       <span>
-                        Sent on WhatsApp at {M.clock(sent[m.key].at)}: “{sent[m.key].text}”
+                        Noted at {M.clock(sent[m.key].at)}, not sent in this demo: “{sent[m.key].text}”
                       </span>
                     </div>
                   )}
@@ -145,10 +145,10 @@ export default function TeamNow({ v }: { v: any }) {
                             setWriting(null);
                           }
                         }}
-                        placeholder={"Message " + m.first + " on WhatsApp"}
-                        aria-label={"Message " + m.name + " on WhatsApp"}
+                        placeholder={"Note for " + m.first}
+                        aria-label={"Note for " + m.name}
                       />
-                      <button type="submit" disabled={!draft.trim()} aria-label={"Send to " + m.first}>
+                      <button type="submit" disabled={!draft.trim()} aria-label={"Save note for " + m.first} title="Saved here only, nothing is sent">
                         <Icon d={M.GLYPH.send} size={13} stroke={2.1} />
                       </button>
                     </form>
@@ -163,7 +163,7 @@ export default function TeamNow({ v }: { v: any }) {
                       setDraft("");
                     }}
                   >
-                    Message
+                    Note
                   </Btn>
                   <Menu
                     align="end"
@@ -183,7 +183,7 @@ export default function TeamNow({ v }: { v: any }) {
             ))}
           </div>
           <footer className="tm-foot">
-            <span>From last sign-in and today's calendar</span>
+            <span>Illustrative presence and today's calendar</span>
             <Btn
               variant="ghost"
               size="sm"

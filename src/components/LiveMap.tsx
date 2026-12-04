@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { ExpressionSpecification, LayerSpecification, Map as MLMap, Marker as MLMarker } from "maplibre-gl";
 import "../styles/livemap.css";
+import "../styles/livemap-mover.css";
 
 /* A real map. OpenFreeMap vector tiles (free, no key, fine for commercial use),
    drawn by MapLibre and recoloured from the page's theme tokens so the map sits
    in its card like the rest of Pulse on every theme. MapLibre loads with the
    first map on screen, not with the app.
-   Places are the big markers (a yard and its job count). Sites hang off their
-   place on a dashed route, and vans drive those routes unless motion is reduced.
+   Places are the big markers (a location and its job count). Sites hang off their
+   place on a dashed route, and moving dots travel those routes unless motion is reduced.
    The map has a fixed height, so the card never jumps while tiles load. */
 
 export type LatLng = [number, number];
 export type MapPlace = { key: string; name: string; at: LatLng; color: string; count?: number; weight?: number };
-export type MapSite = { name: string; at: LatLng; place: string; van?: boolean };
+export type MapSite = { name: string; at: LatLng; place: string; moving?: boolean };
 
 type Props = {
   places: MapPlace[];
@@ -154,7 +155,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
   const mapRef = useRef<MLMap | null>(null);
   const libRef = useRef<Awaited<ReturnType<typeof loadLib>> | null>(null);
   const markers = useRef<{ el: HTMLElement; m: MLMarker; place: string }[]>([]);
-  const vans = useRef<{ m: MLMarker; path: [number, number][]; period: number; offset: number; el: HTMLElement; place: string }[]>([]);
+  const movers = useRef<{ m: MLMarker; path: [number, number][]; period: number; offset: number; el: HTMLElement; place: string }[]>([]);
   const fitted = useRef("");
   /* What the map should frame, and whether the viewer has moved it since. */
   const boundsRef = useRef<[[number, number], [number, number]] | null>(null);
@@ -184,7 +185,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
   };
 
   // Everything the markers depend on, as one string, so a re-render with equal data does nothing.
-  const sig = JSON.stringify([places.map((p) => [p.key, p.name, p.at, p.color, p.count, p.weight]), compact ? [] : sites.map((s) => [s.name, s.at, s.place, s.van])]);
+  const sig = JSON.stringify([places.map((p) => [p.key, p.name, p.at, p.color, p.count, p.weight]), compact ? [] : sites.map((s) => [s.name, s.at, s.place, s.moving])]);
 
   /* Create the map once. */
   useEffect(() => {
@@ -276,9 +277,9 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
       ro.disconnect();
       observer?.disconnect();
       markers.current.forEach((x) => x.m.remove());
-      vans.current.forEach((x) => x.m.remove());
+      movers.current.forEach((x) => x.m.remove());
       markers.current = [];
-      vans.current = [];
+      movers.current = [];
       mapRef.current?.remove();
       mapRef.current = null;
     };
@@ -286,14 +287,14 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [compact]);
 
-  /* Places, sites, routes and vans: rebuilt when the data changes. */
+  /* Places, sites, routes and moving dots: rebuilt when the data changes. */
   useEffect(() => {
     const map = mapRef.current, lib = libRef.current, el = box.current;
     if (state !== "ready" || !map || !lib || !el) return;
     markers.current.forEach((x) => x.m.remove());
-    vans.current.forEach((x) => x.m.remove());
+    movers.current.forEach((x) => x.m.remove());
     markers.current = [];
-    vans.current = [];
+    movers.current = [];
 
     const colorOf = new Map(places.map((p) => [p.key, p.color]));
     const maxWeight = Math.max(1, ...places.map((p) => p.weight ?? p.count ?? 1));
@@ -324,19 +325,19 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
       });
     }
 
-    // Vans first, so a yard and its count always sit on top of the traffic.
+    // Moving dots first, so a location and its count always sit on top of them.
     if (!compact) {
       sites.forEach((s, i) => {
-        if (!s.van) return;
+        if (!s.moving) return;
         const from = places.find((p) => p.key === s.place);
         if (!from) return;
         const path = curve(from.at, s.at);
         const dot = document.createElement("div");
-        dot.className = "lm-van";
+        dot.className = "lm-mover";
         dot.style.setProperty("--c", colorOf.get(s.place) || "var(--dim)");
         dot.setAttribute("aria-hidden", "true");
         const at = along(path, 0.5);
-        vans.current.push({ m: new lib.Marker({ element: dot }).setLngLat(at).addTo(map), path, period: (6 + (i % 5)) * 1400, offset: i * 900, el: dot, place: s.place });
+        movers.current.push({ m: new lib.Marker({ element: dot }).setLngLat(at).addTo(map), path, period: (6 + (i % 5)) * 1400, offset: i * 900, el: dot, place: s.place });
       });
     }
     // Names go on the open side: west of the middle to the left, east to the right, else below.
@@ -361,7 +362,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
     });
 
     // MapLibre labels every marker as a "Map marker" button. Ours are decoration; the list under the map carries the facts.
-    markers.current.concat(vans.current.map((x) => ({ el: x.el, m: x.m, place: x.place }))).forEach((x) => {
+    markers.current.concat(movers.current.map((x) => ({ el: x.el, m: x.m, place: x.place }))).forEach((x) => {
       x.el.removeAttribute("role");
       x.el.removeAttribute("aria-label");
     });
@@ -382,7 +383,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, sig, themeTick]);
 
-  /* Vans drive their routes; still under reduced motion, paused off screen. */
+  /* Dots travel their routes; still under reduced motion, paused off screen. */
   useEffect(() => {
     if (state !== "ready" || compact || still()) return;
     let raf = 0, visible = true, last = 0;
@@ -392,7 +393,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
       raf = requestAnimationFrame(tick);
       if (!visible || document.hidden || now - last < 33) return;
       last = now;
-      vans.current.forEach((v) => {
+      movers.current.forEach((v) => {
         const ph = ((now + v.offset) % v.period) / v.period;
         v.m.setLngLat(along(v.path, ph < 0.5 ? ph * 2 : (1 - ph) * 2));
       });
@@ -409,7 +410,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
     const map = mapRef.current;
     if (state !== "ready" || !map) return;
     markers.current.forEach((x) => x.el.classList.toggle("is-off", active !== null && x.place !== active));
-    vans.current.forEach((x) => x.el.classList.toggle("is-off", active !== null && x.place !== active));
+    movers.current.forEach((x) => x.el.classList.toggle("is-off", active !== null && x.place !== active));
     if (map.getLayer("lm-routes")) {
       const focus: ExpressionSpecification = ["case", ["==", ["get", "place"], active || ""], 0.9, 0.12];
       map.setPaintProperty("lm-routes", "line-opacity", active ? focus : 0.55);
@@ -444,7 +445,7 @@ export default function LiveMap({ places, sites = [], active = null, onActive, h
           {places.map((p) => (
             <li key={p.key}>
               {p.name}
-              {p.count != null ? ", " + p.count + " jobs" : ""}: {sites.filter((s) => s.place === p.key).map((s) => s.name + (s.van ? " (van on the way)" : "")).join(", ")}
+              {p.count != null ? ", " + p.count + " jobs" : ""}: {sites.filter((s) => s.place === p.key).map((s) => s.name + (s.moving ? " (team on the way)" : "")).join(", ")}
             </li>
           ))}
         </ul>

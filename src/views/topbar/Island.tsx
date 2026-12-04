@@ -86,7 +86,7 @@ const AT_WORK = TEAM.filter((a) => a.state === "working" || a.state === "thinkin
 const CREW = AT_WORK.concat(TEAM.filter((a) => a.state === "attention" || a.state === "waiting")).slice(0, 4);
 /* A need an agent raised is that agent's job once you say yes. These are the steps it shows while it
    does it: open the thing, do what you asked, write it down. */
-const stepsFor = (n: M.Need) => ["Opening " + n.subject, n.act.busy || (n.act.done ? "Marking it " + n.act.done.toLowerCase() : n.act.label), "Writing it to the audit log"];
+const stepsFor = (n: M.Need) => ["Opening " + n.subject, n.act.busy || n.act.label, "Leaving it for you to approve"];
 const STEP_MS = 850;
 const face = (id: string | undefined, size: number) => {
   const a = id ? AGENT[id] : undefined;
@@ -158,7 +158,7 @@ export default function Island({ v }: { v: any }) {
   const urgent = needs.filter((n) => n.critical);
   const updates = (arrived && M.ARRIVAL ? [M.ARRIVAL.update] : []).concat(M.UPDATES);
   const unread = updates.filter((u) => !read[u.id]);
-  const snoozedNow = M.NEEDS.filter((n) => (snoozed[n.key] || 0) > now && !N.resolved[n.key] && !(n.approval && N.approved[n.approval]));
+  const snoozedNow = M.NEEDS.filter((n) => (!n.live || n.live()) && (snoozed[n.key] || 0) > now && !N.resolved[n.key] && !(n.approval && N.approved[n.approval]));
   const held = needs.filter((n) => !n.critical).length + unread.length;
   const delegate = M.ME.delegate;
 
@@ -240,6 +240,13 @@ export default function Island({ v }: { v: any }) {
   const run = (n: M.Need) => {
     if (busy) return;
     if (n.act.ask) return N.ask(n.act.ask);
+    // A need with its own action opens the record or drafts in the store; the store decides when it is gone.
+    const go = n.act.run;
+    if (go && !(n.act.busy && AGENT[n.by || ""])) {
+      setPromoted(null);
+      N.close();
+      return go();
+    }
     if (AGENT[n.by || ""]) {
       // The agent that raised it does the work in front of you, step by step, then reports back.
       const steps = stepsFor(n).length;
@@ -249,7 +256,10 @@ export default function Island({ v }: { v: any }) {
       later_(() => {
         setBusy(null);
         setWork(null);
-        finish(n, n.act.done || "Done");
+        if (!go) return finish(n, n.act.done || "Done");
+        setPromoted(null);
+        N.close();
+        go();
       }, steps * STEP_MS);
       return;
     }
@@ -384,7 +394,7 @@ export default function Island({ v }: { v: any }) {
           </span>
           <div className="isl-bot-body">
             <h3>{done.label}</h3>
-            <p>{done.need.title}. Written to the audit log.</p>
+            <p>{done.need.title}. Cleared for this session.</p>
             {others.length > 0 && (
               <div className="isl-bot-chips">
                 {others.map((x) => (
@@ -419,7 +429,7 @@ export default function Island({ v }: { v: any }) {
             <Icon d={M.GLYPH.check} size={22} stroke={2.4} />
           </span>
           <h3>{done.label}</h3>
-          <p>{done.need.title}. Written to the audit log.</p>
+          <p>{done.need.title}. Cleared for this session.</p>
         </article>
       );
     }
@@ -820,7 +830,7 @@ export default function Island({ v }: { v: any }) {
                   </button>
                 </span>
               ) : (
-                <span className="isl-foot-note">Every decision goes in the audit log</span>
+                <span className="isl-foot-note">Nothing is sent without your yes</span>
               )}
               {tab === "updates" ? (
                 <Btn variant="ghost" size="sm" onClick={markAllRead} disabled={!unread.length}>

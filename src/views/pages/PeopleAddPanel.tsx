@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Btn, IconBtn, Seg } from "../../components/ui";
 import "../../styles/admin.css";
+import "../../styles/settings-demo.css";
 
 type Props = { v: any };
 
@@ -30,7 +31,7 @@ export default function PeopleAddPanel({ v }: Props) {
         </label>
         <label className="ad-field">
           <span>Email</span>
-          <input className="ad-input" type="email" value={form.email ?? ""} onChange={pm.setEmail} placeholder="name@company.ie" />
+          <input className="ad-input" type="email" value={form.email ?? ""} onChange={pm.setEmail} placeholder="name@example.ie" />
         </label>
       </div>
 
@@ -60,7 +61,7 @@ export default function PeopleAddPanel({ v }: Props) {
           </div>
           <label className="ad-field">
             <span>Name</span>
-            <input className="ad-input" value={draft.name ?? ""} onChange={pm.setRoleName} placeholder="For example, Yard supervisor" autoFocus />
+            <input className="ad-input" value={draft.name ?? ""} onChange={pm.setRoleName} placeholder="For example, Site supervisor" autoFocus />
           </label>
           <div className="ad-field">
             <span>Scope</span>
@@ -130,8 +131,9 @@ export default function PeopleAddPanel({ v }: Props) {
       )}
 
       <div className="ad-add-foot">
+        <span className="ad-add-note">Added for this session. Nobody is invited or emailed.</span>
         <Btn variant="primary" size="sm" disabled={!pm.canAdd} onClick={pm.addAccount}>
-          Send invite
+          Add to this demo
         </Btn>
       </div>
     </div>

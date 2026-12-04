@@ -1,0 +1,103 @@
+/* Work, Briefing, Approvals and Activity for the glazing office. Theme tokens only.
+   Every class here is ow-, apart from the live site-visit kind added to the calendar. */
+
+/* ── briefing: suggested order under Needs you ────────────────────────── */
+.ow-order{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+.ow-order h3{margin:0 0 6px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.ow-order ol{margin:0;padding:0;list-style:none;counter-reset:ow}
+.ow-order li{counter-increment:ow}
+.ow-order button{width:100%;display:flex;align-items:baseline;gap:10px;margin:0;padding:8px 8px;border:0;border-radius:10px;background:none;color:var(--body);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.ow-order button::before{content:counter(ow);flex:none;width:14px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ow-order button:hover{background:var(--surface-2);color:var(--ink)}
+.ow-order button:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.ow-order span{flex:1;min-width:0}
+.ow-order em{flex:none;font-style:normal;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ow-order em[data-late="1"]{color:var(--bad)}
+
+/* ── calendar: site visits from the job records ───────────────────────── */
+.cl-root [data-kind="visit"]{--k:var(--accent)}
+.cl-root .cl-ev[data-urgent="1"]{--k:var(--bad)}
+.cl-root .ow-cl-open{opacity:.75}
+.cl-root .ow-cl-open:hover,.cl-root .ow-cl-open:focus-visible{opacity:1}
+
+/* ── approvals: queue, evidence, history ──────────────────────────────── */
+.ow-ap{display:flex;flex-direction:column;gap:14px}
+.ow-desk{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:14px;align-items:start}
+.ow-queue{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none;min-width:0}
+.ow-queue button{width:100%;display:flex;align-items:flex-start;gap:11px;margin:0;padding:12px 13px;border:1px solid var(--border);border-radius:var(--r-sm,12px);background:var(--surface-faint);color:var(--body);font:inherit;text-align:left;cursor:pointer;transition:background-color .18s var(--ease),border-color .18s var(--ease)}
+.ow-queue button:hover{border-color:var(--border-strong)}
+.ow-queue button:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.ow-queue button[aria-current="true"]{background:var(--surface);border-color:var(--accent-line)}
+.ow-queue span{min-width:0;display:flex;flex-direction:column;gap:3px}
+.ow-queue b{font-size:13px;font-weight:550;color:var(--ink);overflow-wrap:anywhere}
+.ow-queue em{font-style:normal;font-size:12px;line-height:1.45;color:var(--dim)}
+.ow-evidence{min-width:0}
+.ow-ev-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.ow-ev-head>div{flex:1;min-width:220px}
+.ow-ev-head h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-.25px;color:var(--ink)}
+.ow-ev-head p{margin:4px 0 0;font-size:12.5px;color:var(--faint)}
+.ow-ap-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:4px}
+.ow-past .ui-card-head{padding:16px 20px 12px;margin:0}
+.ow-past td:first-child{white-space:nowrap}
+.ow-more{padding:8px 14px;border-top:1px solid var(--border)}
+@container page (max-width:820px){.ow-desk{grid-template-columns:minmax(0,1fr)}}
+
+/* ── activity and tasks: a main column with who-did-what beside it ────── */
+.ow-act-body,.ow-tasks-body{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px;align-items:start;margin-top:6px}
+.ow-act-body aside,.ow-tasks-body aside{min-width:0}
+@container page (max-width:860px){.ow-act-body,.ow-tasks-body{grid-template-columns:minmax(0,1fr)}}
+
+.ow-actors{margin:0;padding:0 8px 10px;list-style:none}
+.ow-actors button{width:100%;display:flex;align-items:center;gap:10px;margin:0;padding:8px;border:0;border-radius:10px;background:none;color:var(--body);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.ow-actors button:hover{background:var(--surface-2)}
+.ow-actors button:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.ow-actors button[aria-pressed="true"]{background:var(--track);color:var(--ink)}
+.ow-actors span{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.ow-actors i{display:block;height:3px;border-radius:999px;background:var(--accent);transform-origin:left center}
+.ow-actors i[data-late="1"]{background:var(--warn)}
+.ow-actors b{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.ow-actors li>button>svg,.ow-actors li>button>.ow-auto{flex:none}
+
+/* ── activity: a timeline by day ──────────────────────────────────────── */
+.ow-log{min-width:0;display:flex;flex-direction:column;gap:18px}
+.ow-log h2,.ow-tasks h2{display:flex;align-items:baseline;gap:8px;margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
+.ow-log ol{margin:0;padding:4px 0;list-style:none;border:1px solid var(--border);border-radius:var(--card-r,18px);background:var(--surface)}
+.ow-log li{display:grid;grid-template-columns:44px 28px minmax(0,1fr) minmax(110px,180px);gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--border)}
+.ow-log li:last-child{border-bottom:0}
+.ow-log time{font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ow-log li p{margin:0;font-size:13px;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.ow-log li div>span{font-size:12px;color:var(--faint)}
+.ow-auto{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--track);color:var(--dim)}
+.ow-rec{min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:2px;margin:0;padding:5px 8px;border:0;border-radius:9px;background:none;font:inherit;text-align:right;cursor:pointer}
+button.ow-rec:hover{background:var(--surface-2)}
+button.ow-rec:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.ow-rec b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:500;color:var(--ink)}
+.ow-rec em{font-style:normal;font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.ow-rec.is-none{font-size:12px;color:var(--faint);cursor:default}
+@container page (max-width:560px){
+  .ow-log li{grid-template-columns:44px 28px minmax(0,1fr)}
+  .ow-rec{grid-column:3;align-items:flex-start;text-align:left;padding-left:0}
+}
+
+/* ── tasks: the office list ───────────────────────────────────────────── */
+.ow-tasks h2 span{font-weight:500;color:var(--faint);font-variant-numeric:tabular-nums}
+.ow-tasks ul:not(.ow-actors){margin:0;padding:4px 0;list-style:none;border:1px solid var(--border);border-radius:var(--card-r,18px);background:var(--surface)}
+.ow-task{display:grid;grid-template-columns:auto minmax(0,1fr) auto 112px 26px 108px;gap:12px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--border)}
+.ow-task:last-child{border-bottom:0}
+.ow-task-text{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.ow-task-text>button,.ow-task-text>b{margin:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:13.5px;font-weight:500;text-align:left}
+.ow-task-text>button{cursor:pointer}
+.ow-task-text>button:hover{text-decoration:underline;text-underline-offset:3px}
+.ow-task-text>button:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px;border-radius:4px}
+.ow-task-text>span{font-size:12px;color:var(--faint);overflow-wrap:anywhere}
+.ow-task>em{font-style:normal;font-size:12px;color:var(--dim);text-align:right;font-variant-numeric:tabular-nums}
+.ow-task>em[data-late="1"]{color:var(--bad)}
+.ow-task>.ui-btn{justify-self:end}
+.ow-task[data-done="1"] .ow-task-text>button,.ow-task[data-done="1"] .ow-task-text>b{color:var(--faint);text-decoration:line-through}
+@container page (max-width:1100px){
+  .ow-task{grid-template-columns:auto minmax(0,1fr) 26px;row-gap:6px}
+  .ow-task>.ui-chip{display:none}
+  .ow-task>em{grid-column:2;grid-row:2;text-align:left}
+  .ow-task>.ui-btn{grid-column:2/-1;grid-row:3;justify-self:start}
+  .ow-task>.ow-task-gap{display:none}
+}

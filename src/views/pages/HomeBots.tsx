@@ -190,6 +190,7 @@ export default function HomeBots({ v, i, edit, leaving, remove }: Props) {
     if (!n) return;
     stop();
     if (n.act.ask && !n.act.done) return N.ask(n.act.ask);
+    if (n.act.run) return n.act.run();
     setJust((j) => ({ ...j, [b.a.id]: n.act.done || "Done" }));
     N.resolve(n.key, n.approval);
   };

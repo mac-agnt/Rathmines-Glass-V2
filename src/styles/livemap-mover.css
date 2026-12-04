@@ -1,0 +1,3 @@
+/* A dot travelling a route on LiveMap. */
+.lm-mover{width:8px;height:8px;border-radius:999px;background:var(--c);box-shadow:0 0 0 2px var(--surface),0 0 0 5px color-mix(in oklab,var(--c) 25%,transparent);pointer-events:none;transition:filter .2s var(--ease)}
+.lm-mover.is-off{filter:opacity(.18)}

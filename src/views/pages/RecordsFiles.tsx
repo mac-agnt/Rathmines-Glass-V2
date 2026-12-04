@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { Avatar, AvatarStack, Btn, Card, Check, Chip, Drawer, Empty, IconBtn, PageHead, SearchField, Seg, Tabs, type MenuItem } from "../../components/ui";
 import { usePersist } from "../../components/usePersist";
 import { CONTACTS, FILE_TREE, ORGS } from "../../logic/data";
+import { getState, openCustomer, openJob } from "../../ops/store";
 import { BulkBar, FilterMenu, Glyph, PickPanel, Toast, type Note } from "./Records";
 import "../../styles/records.css";
 
@@ -39,10 +40,10 @@ const PEOPLE_NAMES = (CONTACTS as unknown as string[][]).map((c) => c[0]);
 const ORG_NAMES = Array.from(new Set((CONTACTS as unknown as string[][]).map((c) => c[3]).concat((ORGS as unknown as string[][]).map((o) => o[0]))));
 const kindOf = (label: string) => (PEOPLE_NAMES.includes(label) ? "person" : ORG_NAMES.includes(label) ? "org" : "record");
 const KIND_GLYPH: Record<string, string> = { person: "person", org: "org", location: "location", workflow: "workflow", area: "area", order: "record", invoice: "record" };
-const KIND_LABEL: Record<string, string> = { org: "Organisation", person: "Person", order: "Order", invoice: "Invoice", workflow: "Workflow", location: "Location", area: "Area" };
+const KIND_LABEL: Record<string, string> = { org: "Organisation", person: "Person", order: "Job", invoice: "Invoice", workflow: "Workflow", location: "Location", area: "Area" };
 const kindLabel = (k: string) => KIND_LABEL[k] || "Record";
 const TYPE_TINT: Record<string, string> = { PDF: "var(--bad)", XLSX: "var(--ok)", XLS: "var(--ok)", CSV: "var(--ok)" };
-const TAG_IDEAS = ["Contract", "Renewal", "Signed", "Needs review"];
+const TAG_IDEAS = ["Measure sheet", "Quotation", "Signed", "Needs review"];
 const NO_EDITS: Edits = { moved: {}, archived: {}, tags: {}, links: {} };
 
 const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
@@ -162,7 +163,6 @@ export default function RecordsFiles({ v }: Props) {
   const rec = v.rec || {};
   const tree = v.tree || {};
   const treeRows: any[] = Array.isArray(tree.rows) ? tree.rows : [];
-  const treeLinks: any[] = Array.isArray(tree.links) ? tree.links : [];
 
   const [edits, setEdits] = usePersist<Edits>("rc.files.edits", NO_EDITS);
   const [ui, setUi] = usePersist("rc.files.ui", { tab: "all", sub: "all", type: "all", view: "list" });
@@ -184,7 +184,7 @@ export default function RecordsFiles({ v }: Props) {
   const tab = ui.tab === "archived" && !archived.length && !last ? "all" : ui.tab;
   const scoped = tab === "archived" ? archived : tab === "all" ? live : live.filter((d) => d.folder === tab);
 
-  // Sub-folders come from each document's path ("Certificates / Installers").
+  // Sub-folders come from each document's path ("Jobs / RG-1042").
   const subKey = (d: Doc) => (d.sub ? d.folder + "::" + d.sub : "");
   const subLabel = (id: string) => {
     const [f, s] = id.split("::");
@@ -251,6 +251,15 @@ export default function RecordsFiles({ v }: Props) {
   const goSection = (id: string) => {
     const items: any[] = [...(v.side?.top || []), ...(v.side?.dash || [])];
     items.flatMap((i) => i.children || []).find((k: any) => k.key === "Records:" + id)?.go?.();
+  };
+
+  /* A linked record opens where it lives: a job or a customer opens its workspace. */
+  const openLinked = (label: string, kind: string) => {
+    setDocOpen(false);
+    if (/^RG-\d+/.test(label)) return openJob(label);
+    const customer = getState().data.customers.find((c) => c.name === label || c.contact === label);
+    if (customer) return openCustomer(customer.id);
+    goSection(kind === "person" || kind === "org" ? "contacts" : "ontology");
   };
 
   /* Applies a change; anything that leaves the current view slides out first. */
@@ -359,7 +368,7 @@ export default function RecordsFiles({ v }: Props) {
         ];
 
   const indexedN = live.filter((d) => d.indexed).length;
-  const meta = [plural(live.length, "document"), plural(FOLDERS.length, "folder"), `${indexedN} indexed for Helios`]
+  const meta = [plural(live.length, "illustrative document"), plural(FOLDERS.length, "folder"), `${indexedN} indexed for Helios`]
     .concat(archived.length ? [`${archived.length} archived`] : [])
     .join(" · ");
   const tabItems = [{ id: "all", label: "All files", count: live.length }]
@@ -633,7 +642,7 @@ export default function RecordsFiles({ v }: Props) {
           {pick === "link" && (
             <PickPanel
               title={`Link ${plural(picked.length, "file")} to a record`}
-              sub="People and organisations on record"
+              sub="People and organisations in the demo records"
               mode="filter"
               placeholder="Find a person or organisation"
               options={ORG_NAMES.map((o) => ({ id: o, label: o, icon: <Glyph name="org" size={13} /> }))
@@ -823,29 +832,15 @@ export default function RecordsFiles({ v }: Props) {
             </div>
             <h3 className="rc-h3">Linked records</h3>
             <div className="rc-links">
-              {treeLinks.map((l) => {
-                const kind = doc.links.find((x) => x[0] === l.label)?.[1] || "record";
-                return (
-                  <button key={l.label} type="button" className="rc-link" onClick={l.open}>
-                    <span className="rc-kind">
-                      <Glyph name={KIND_GLYPH[kind] || "record"} size={13} />
-                    </span>
-                    {l.label}
-                    <small>{kindLabel(kind)}</small>
-                  </button>
-                );
-              })}
-              {doc.links
-                .filter((x) => !treeLinks.some((l) => l.label === x[0]))
-                .map((x) => (
-                  <button key={x[0]} type="button" className="rc-link" onClick={() => goSection(x[1] === "person" || x[1] === "org" ? "contacts" : "ontology")}>
-                    <span className="rc-kind">
-                      <Glyph name={KIND_GLYPH[x[1]] || "record"} size={13} />
-                    </span>
-                    {x[0]}
-                    <small>{kindLabel(x[1])}</small>
-                  </button>
-                ))}
+              {doc.links.map((x) => (
+                <button key={x[0]} type="button" className="rc-link" onClick={() => openLinked(x[0], x[1])}>
+                  <span className="rc-kind">
+                    <Glyph name={KIND_GLYPH[x[1]] || "record"} size={13} />
+                  </span>
+                  {x[0]}
+                  <small>{kindLabel(x[1])}</small>
+                </button>
+              ))}
             </div>
           </>
         )}

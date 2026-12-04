@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
 import { Avatar, Btn, Card, Chip, IconBtn, PageHead } from "../../../../components/ui";
 import { usePersist } from "../../../../components/usePersist";
-import { CONTACTS } from "../../../../logic/data";
+import { PEOPLE as STAFF } from "../../../../ops/fixtures";
+import { useOps } from "../../../../ops/store";
+import { Sim } from "../../../../ops/ui";
 import { Ico, type IcoName } from "../Ico";
 import { AdoptModal, Modal } from "./AdoptModal";
 import { DocView } from "./Paper";
@@ -11,7 +13,6 @@ import * as M from "./model";
 const TOOLS: [M.FieldType, IcoName][] = [
   ["signature", "pen"], ["initials", "text"], ["date", "calendar"], ["name", "user"], ["text", "text"], ["checkbox", "checkbox"],
 ];
-const PEOPLE = CONTACTS as unknown as string[][];
 const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const sc = (color?: string) => (color ? ({ "--sc": color, "--scs": M.soft(color, 0.14) } as CSSProperties) : undefined);
 
@@ -34,7 +35,7 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
   const reason = draft ? M.sendReason(env) : null;
   const pending = env.signers.filter((s) => s.state !== "signed");
 
-  useEffect(() => { if (env.id === M.CASEY) M.armCasey(); }, [env.id]);
+  useEffect(() => { if (env.id === M.LIVE) M.armLive(); }, [env.id]);
   useEffect(() => { if (!myTurn) setSigning(false); }, [myTurn]);
   useEffect(() => {
     if (!armed) return;
@@ -99,6 +100,7 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
             <span>{docLabel}</span>
             <i className="sg-dot" />
             <span>{when}</span>
+            <Sim>Signatures and emails simulated</Sim>
           </span>
         }
         actions={<>
@@ -255,7 +257,7 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
               </Card>
               {env.status === "signed" && (
                 <Card
-                  title={<span className="sg-cert-title"><Ico d="shield" size={15} />Certificate of completion</span>}
+                  title={<span className="sg-cert-title"><Ico d="shield" size={15} />Certificate (simulated)</span>}
                   className="sg-sec sg-cert"
                   style={{ ["--i" as string]: 3 } as CSSProperties}
                 >
@@ -268,7 +270,7 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
                         <dd>{s.signedAt ? M.fmtStamp(s.signedAt) : ""}<br />{M.whereOf(s)}</dd>
                       </Fragment>
                     ))}
-                    <dt>SHA-256</dt><dd className="sg-hash">{env.hash}</dd>
+                    <dt>Demo ref</dt><dd className="sg-hash">{env.hash}</dd>
                   </dl>
                 </Card>
               )}
@@ -300,11 +302,17 @@ function AddSigner({ env, onAdded }: { env: M.Envelope; onAdded: (id: string) =>
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [err, setErr] = useState("");
+  const { data } = useOps();
+  /* Suggestions: the team, then customers on the job records. [name, email, who they are] */
+  const people: string[][] = [
+    ...STAFF.map((p) => [p.name, `${p.id}@rathminesglass.example.ie`, p.role]),
+    ...data.customers.map((c) => [c.name, c.email, "Customer"]),
+  ];
   const hasMe = env.signers.some((s) => s.me);
   const pickName = (val: string) => {
     setName(val);
-    const c = PEOPLE.find((x) => x[0] === val);
-    if (c) setEmail(c[2]);
+    const c = people.find((x) => x[0] === val);
+    if (c) setEmail(c[1]);
   };
   const add = (n: string, em: string) => {
     if (!n) return setErr("Add a name.");
@@ -330,7 +338,7 @@ function AddSigner({ env, onAdded }: { env: M.Envelope; onAdded: (id: string) =>
         <Btn type="submit" size="sm" icon={<Ico d="plus" size={13} />}>Add signer</Btn>
         {!hasMe && <Btn size="sm" variant="ghost" onClick={() => add(M.ME.name, M.ME.email)}>Add yourself</Btn>}
       </div>
-      <datalist id="sg-people">{PEOPLE.map((c) => <option key={c[0]} value={c[0]}>{c[3]}</option>)}</datalist>
+      <datalist id="sg-people">{people.map((c) => <option key={c[1]} value={c[0]}>{c[2]}</option>)}</datalist>
     </form>
   );
 }

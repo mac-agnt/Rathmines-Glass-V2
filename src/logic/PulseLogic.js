@@ -1,3 +1,8 @@
+import {OPS_AREAS} from "../ops/modules";
+import {registerRouter, subscribe, sweepDeadlines, getState, setUi, openJob, openCustomer, goModule} from "../ops/store";
+import {approvals, openTasks, liveJobs, byUrgency, customerOf, dayAppts, plural, STAGE_LABEL} from "../ops/selectors";
+import {TODAY} from "../ops/clock";
+import {PERSON} from "../ops/fixtures";
 import React from "react";
 import { DCLogic } from "../runtime/logic";
 import { uiScale } from "../runtime/uiScale";
@@ -5,16 +10,13 @@ import {
   INK,
   BODY,
   DIM,
-  FAINT,
   LIME,
   GREEN,
   AMBER,
   RED,
-  NEUTRAL,
   MONO,
   ICONS,
   REC_SECTIONS as REC_SECTIONS_RAW,
-  CONTACTS,
   FILE_TREE,
   ONTO_NODES,
   ONTO_EDGES,
@@ -26,33 +28,19 @@ import {
   GRANT_DEFS,
   ROLE_SCOPES,
   DEFAULT_PERMS,
-  INTEGRATIONS,
   BG_DEFS,
   THEMES,
   ADMIN_ICONS,
   ADMIN_CARDS,
   ADMIN_GROUPS,
-  SRC_TINT,
-  SRC_ABBR,
-  STREAM_DEFS,
   NAV as NAV_RAW,
-  ITEMS,
-  ORDER,
-  synthesizeCustomArea,
   pickAnswer,
-  ORGS,
   AGENT_DEFS,
-  KPI_DEFS,
   ASPECT_DEFS,
-  FILTER_GROUPS,
-  OPS_DEFS,
-  OPS_FILTERS,
   WORK_SECTIONS,
-  WORK_TASKS,
   WORKFLOWS,
   SCHEDULES,
   WIDGET_DEFS,
-  WORK_WIDGETS,
   PERSONALITIES,
   ANSWER_STYLES,
   SKILL_DEFS,
@@ -98,80 +86,24 @@ const NAV = (() => {
 
 /* All state and behaviour for Pulse. renderVals() returns the flat object the views render from. */
 export default class PulseLogic extends DCLogic {
-  state = { w: typeof window === "undefined" ? 1440 : window.innerWidth, theme:"harbour", page:"Home", draft:"", query:"", thread:[], typed:0, paletteOpen:false, showNotifs:false, palScope:"All", palSel:0, palRecent:["Dunne & Sons Ltd","Credit Control"],
-            done:{}, resolved:{}, approved:{}, inboxFilter:"All", approvalFilter:"Awaiting you", open:null, range:"30d",
-            workDoc:null, workDocTab:"work",
-            queue:"mine", recordTab:"Overview", record:"person", hovered:null, hoverLabel:"", hoverHint:"", hoverTop:0,
-            flags:{approvals:true, automations:true, insights:true, customEntities:false, whatsapp:true, composio:false},
-            workSection:"tasks", workViews:{}, addedTasks:[], newTask:"", newPriority:"Medium",
-            agentsTab:"agents", signWaiting:2,
-            timerRunning:false, timerTask:null, timerPreset:null, scheduleOff:{},
-            adminCard:null, adminFlags:{},
+  state = { w: typeof window === "undefined" ? 1440 : window.innerWidth, theme:"light", darkTheme:"harbour", page:"Home", draft:"", query:"", thread:[], typed:0, paletteOpen:false, showNotifs:false, palScope:"All", palSel:0, palRecent:["Emma Murphy","Cedar Lane Dental"],
+            done:{}, resolved:{}, approved:{}, open:null,
+            hovered:null, hoverLabel:"", hoverHint:"", hoverTop:0,
+            workSection:"tasks", workViews:{}, agentsTab:"agents", signWaiting:2, scheduleOff:{},
             adminOpen:null, adminFlags:{}, adminGroup:null,
-            actPaused:false, actHover:null, actKpi:"all", actQuery:"", actOpen:null, actTick:0,
-            recSection:"ontology", recAsk:"", treeOpen:true, treeExpanded:{}, treeFile:"fl-1", treeQuery:"",
-            ontoNode:"Organisation", ontoHover:null, ontoLayout:"Force",
+            recSection:"ontology", treeOpen:true, treeExpanded:{}, treeFile:"fl-1", treeQuery:"",
+            ontoNode:"Job", ontoHover:null,
             newRecOpen:false, newRecName:"", newRecTemplate:"Field sheet", newRecCat:"All", addedRecords:[],
-            opsFilter:"all", opsOff:{}, opsOpen:null, opsScope:"week", opsDay:26, opsOrder:null, opsDrag:null,
-            opsBuilderOpen:false, opsBuilderMode:"workflow", builderText:"", builderGenerated:false,
+            opsOpen:null,
             railOpen:true, barOpen:true, chatRailPinned:false, widgetEdit:false, widgets:["brief","inbox","work","activity"],
-            kpiEdit:false, kpiKeys:["revenue","cash","overdue","margin"],
             aspect:"overview", filterMenuOpen:false, customFilter:"", extraFilters:[],
-            workWidget:"queue", miniOpen:false, miniThread:[], miniDraft:"", miniTab:"chat", miniTone:"plain", miniWorkOpen:"tasks",
-            agents:AGENT_DEFS, agentId:"briefing", groupNames:{}, agentQuery:"", agentDraft:"", agentExtra:{},
+            miniOpen:false, miniThread:[], miniDraft:"", miniTab:"chat", miniWorkOpen:"tasks",
+            agents:AGENT_DEFS, agentId:"enquiry", groupNames:{}, agentQuery:"", agentDraft:"", agentExtra:{},
             builderOpen:false, builderMode:"new", trained:false, training:false, trainPhase:0,
             briefThread:[], briefDraft:"", briefPicks:{},
             briefingDone:{}, briefingAutoplay:false,
             agentSpec:{name:"", shape:"crown-pebble", tint:"#191c1f", persona:"", personality:"Straight-talking",
-                   answer:"Short answers", context:["Organisations","Tasks"], skills:["Search records","Summarise activity"], tasks:[]} };
-
-  /* One event per stream on its own cadence, so the three columns never move in
-     lockstep. A hovered column and a paused view are both simply skipped. */
-  seedActivity(){
-    const now = Date.now();
-    this._actId = 0;
-    const seed = (def, count) => def.pool.slice(0, count).map((e, i) => this.mkEvent(def, e, now - (i + 1) * def.every * 1.4));
-    this.feeds = {};
-    STREAM_DEFS.forEach(d => { this.feeds[d.id] = seed(d, 5); this._actCursor = 0; });
-    this._nextPush = {};
-    STREAM_DEFS.forEach(d => { this._nextPush[d.id] = now + d.every * (0.4 + Math.random() * 0.6); });
-  }
-
-  mkEvent(def, tpl, at){
-    const status = tpl[5];
-    return {id: "e" + (++this._actId), stream: def.id, title: tpl[0], note: tpl[1],
-      actor: tpl[2], rel: tpl[3], src: tpl[4], status,
-      progress: status === "working" ? 8 + Math.random() * 22 : 100,
-      at: at === undefined ? Date.now() : at, fresh: at === undefined};
-  }
-
-  tickActivity(){
-    if (!this.feeds) return;
-    const now = Date.now();
-    let dirty = false;
-    for (const def of STREAM_DEFS){
-      const list = this.feeds[def.id];
-      for (const e of list){
-        if (e.status === "working"){
-          e.progress = Math.min(100, e.progress + 2.4 + Math.random() * 3);
-          if (e.progress >= 100){ e.status = "completed"; dirty = true; }
-        }
-        if (e.fresh && now - e.at > 1400){ e.fresh = false; dirty = true; }
-      }
-      if (this.state.actPaused || this.state.actHover === def.id) continue;
-      if (now >= this._nextPush[def.id]){
-        const tpl = def.pool[Math.floor(Math.random() * def.pool.length)];
-        list.unshift(this.mkEvent(def, tpl));
-        if (list.length > 7) list.pop();
-        this._nextPush[def.id] = now + def.every * (0.7 + Math.random() * 0.7);
-        dirty = true;
-      }
-    }
-    if (dirty || now - (this._actStamp || 0) > 900){
-      this._actStamp = now;
-      try { this.setState({actTick: now}); } catch (e) {}
-    }
-  }
+                   answer:"Short answers", context:["Customers","Jobs"], skills:["Search records","Summarise activity"], tasks:[]} };
 
   /* Several shortest-path searches run at once, each with its own hue. The
      settling order and parent tree are solved up front; the animation only
@@ -348,25 +280,6 @@ export default class PulseLogic extends DCLogic {
   }
 
   /* One throwaway Dijkstra to find a record a short hop-count away. */
-  nearbyTarget(source, steps){
-    const g = this.graph, n = g.nodes.length;
-    const dist = new Float64Array(n).fill(Infinity), done = new Uint8Array(n);
-    dist[source] = 0;
-    const heap = [[0, source]], order = [];
-    while (heap.length && order.length <= steps + 2){
-      heap.sort((a, b) => a[0] - b[0]);
-      const next = heap.shift();
-      const d = next[0], v = next[1];
-      if (done[v]) continue;
-      done[v] = 1; order.push(v);
-      for (const link of g.adj[v]){
-        const w = link[0], nd = d + link[1];
-        if (nd < dist[w]){ dist[w] = nd; heap.push([nd, w]); }
-      }
-    }
-    const tail = order.slice(Math.max(1, order.length - 8));
-    return tail[Math.floor(Math.random() * tail.length)] || source;
-  }
 
   planSearch(){
     if (!this.graph) return;
@@ -1032,11 +945,11 @@ export default class PulseLogic extends DCLogic {
       if (asked < BRIEF_QUESTIONS.length){
         thread.push({kind:"msg", role:"agent",
           text: asked === 0
-            ? "\u201c" + text + "\u201d — I can do that. First, what should it cover?"
+            ? "\u201c" + text + "\u201d. I can do that. First, what should it cover?"
             : "Noted. One more: when should it land?"});
         thread.push({kind:"card", q:asked, done:false});
       } else {
-        thread.push({kind:"msg", role:"agent", text:"Added. Train me and I will write my own prompt from the records you granted."});
+        thread.push({kind:"msg", role:"agent", text:"Added. Train me and I will draft my own instructions from the demo records."});
       }
       return {briefThread:thread, briefDraft:""};
     });
@@ -1057,7 +970,7 @@ export default class PulseLogic extends DCLogic {
       const thread = prev.briefThread.map(m => m.kind === "card" && m.q === qi ? Object.assign({}, m, {done:true}) : m);
       const spec = Object.assign({}, prev.agentSpec);
       const tasks = (spec.tasks || []).slice();
-      if (qi === 0 && picks.length) tasks.push({title:"Daily briefing", meta:"Covers " + picks.join(", ").toLowerCase()});
+      if (qi === 0 && picks.length) tasks.push({title:"What it covers", meta:"Covers " + picks.join(", ").toLowerCase()});
       if (qi === 1 && picks.length){
         if (tasks.length) tasks[tasks.length - 1] = Object.assign({}, tasks[tasks.length - 1], {meta: tasks[tasks.length - 1].meta + " · " + picks[0].toLowerCase()});
         else tasks.push({title:"Scheduled run", meta:picks[0].toLowerCase()});
@@ -1067,33 +980,13 @@ export default class PulseLogic extends DCLogic {
         thread.push({kind:"msg", role:"agent", text:"Got it. When should it land?"});
         thread.push({kind:"card", q:qi + 1, done:false});
       } else {
-        thread.push({kind:"msg", role:"agent", text:"That is enough to work from. Train me and I will write my own prompt from the records you granted."});
+        thread.push({kind:"msg", role:"agent", text:"That is enough to work from. Train me and I will draft my own instructions from the demo records."});
       }
       return {briefThread:thread, agentSpec:spec};
     });
   }
   /* Tuning by prompt: the change is described in words and lands on the pinned
      prompt, so the agent's behaviour and its prompt never drift apart. */
-  /* KPI figures count in from zero whenever the filter changes, so a switch
-     between aspects reads as the numbers moving rather than swapping. */
-  countValue(raw, i){
-    const t = this.state.kpiT;
-    if (t === undefined || t >= 1) return raw;
-    const m = String(raw).match(/^([^0-9-]*)(-?[\d,]+(?:\.\d+)?)(.*)$/);
-    if (!m) return raw;
-    const dec = (m[2].split(".")[1] || "").length;
-    const target = parseFloat(m[2].replace(/,/g, ""));
-    const e = 1 - Math.pow(1 - Math.min(1, t + i * 0.04), 3);
-    const now = (target * e).toFixed(dec);
-    const [whole, frac] = now.split(".");
-    return m[1] + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? "." + frac : "") + m[3];
-  }
-  goPage(page, extra){
-    this.setState(Object.assign({page}, extra || {}));
-    if (page === "Dashboard") this.startKpiCount();
-  }
-  /* A timer, not rAF: background/hidden frames throttle rAF to nothing and the
-     count would freeze part-way through. */
   /* Shared by the picker, drag-and-drop and paste — the file dialog can be
      blocked in an embedded frame, so there is always another way in. */
   readBgFile(f){
@@ -1107,24 +1000,14 @@ export default class PulseLogic extends DCLogic {
     });
     fr.readAsDataURL(f);
   }
-  startKpiCount(){
-    clearInterval(this._kpiTimer);
-    const t0 = Date.now();
-    this.setState({kpiT:0});
-    this._kpiTimer = setInterval(() => {
-      const t = Math.min(1, (Date.now() - t0) / 900);
-      this.setState({kpiT:t});
-      if (t >= 1) clearInterval(this._kpiTimer);
-    }, 40);
-  }
   systemPrompt(st){
     const s = st || this.state;
     if (s.sysPrompt !== undefined && s.sysPrompt !== null) return s.sysPrompt;
-    return "You are " + (s.agentSpec.name || "this agent") + " inside Pulse.\n"
+    return "You are " + (s.agentSpec.name || "this agent") + " in the Rathmines Glass workspace.\n"
       + "Voice: " + s.agentSpec.personality.toLowerCase() + ". " + s.agentSpec.answer.toLowerCase() + ".\n"
-      + "You read the whole ontology through registered tools only, filtered by the grants of whoever is asking.\n"
-      + "This client says merchant, not organisation, and job, not task. Money is in euro.\n"
-      + "Never act on anything with an effect. Propose it and wait for a yes.";
+      + "You read customers, enquiries, jobs, visits, quotations and orders from the demo records.\n"
+      + "This business says customer, job and measure-up. Money is in euro.\n"
+      + "Propose anything with an effect and wait for a yes. Nothing is sent or dispatched without approval.";
   }
   sendTune(){
     const text = (this.state.tuneDraft || "").trim();
@@ -1133,7 +1016,7 @@ export default class PulseLogic extends DCLogic {
       tuneDraft:"",
       tuneThread: (prev.tuneThread || []).concat([
         {role:"you", text},
-        {role:"agent", text:"Done — I pinned that to my prompt. It takes effect on the next run."}
+        {role:"agent", text:"Added to my instructions. This demo keeps it for the session."}
       ]),
       sysPrompt: this.systemPrompt(prev) + "\n" + text
     }));
@@ -1160,12 +1043,12 @@ export default class PulseLogic extends DCLogic {
   }
 
   componentDidMount(){
-    this.seedActivity();
-    if (this.state.page === "Dashboard") this.startKpiCount();
-    this._actTimer = setInterval(() => { if (this.state.page === "Activity") this.tickActivity(); }, 700);
+    registerRouter((page, extra) => this.go(page, extra));
+    sweepDeadlines();
+    this._unsub = subscribe(() => this.forceUpdate());
     // Keeps Home's greeting right as the day moves on.
     this._clockTimer = setInterval(() => { if (this.state.page === "Home") this.forceUpdate(); }, 60000);
-    // One frame driver, fed by rAF where it runs and by a timer where it does not
+    // One frame source, fed by rAF where it runs and by a timer where it does not
     // Warm the graph up in idle time: by the time the Ontology tab is opened the
     // nodes, edges and adjacency already exist, so the first frame paints.
     const warm = () => { if (!this.graph){ this.graph = buildGraph(); this.planSearch(); } };
@@ -1212,14 +1095,14 @@ export default class PulseLogic extends DCLogic {
     };
     window.addEventListener("paste", this._paste);
   }
-  componentWillUnmount(){ window.removeEventListener("paste", this._paste); window.removeEventListener("resize", this._resize); window.removeEventListener("keydown", this._key); clearInterval(this._t); clearInterval(this._clockTimer); cancelAnimationFrame(this._raf); clearInterval(this._fallback); clearInterval(this._actTimer); clearInterval(this._kpiTimer); }
+  componentWillUnmount(){ if (this._unsub) this._unsub(); window.removeEventListener("paste", this._paste); window.removeEventListener("resize", this._resize); window.removeEventListener("keydown", this._key); clearInterval(this._t); clearInterval(this._clockTimer); cancelAnimationFrame(this._raf); clearInterval(this._fallback); }
 
   ask(q){
     const a = pickAnswer(q);
     const words = a.text.split(" ").length;
     const thread = this.state.thread.concat([
       {role:"user", text:q},
-      {role:"helios", full:a.text, words, tool:a.tool, effect:a.effect, cols:a.cols, rows:a.rows, actions:a.actions, confirm:a.confirm, confirmSummary:a.confirmSummary}
+      {role:"helios", full:a.text, words, tool:a.tool, effect:a.effect, cols:a.cols, rows:a.rows, actions:a.actions}
     ]);
     this.setState({thread, draft:"", query:"", paletteOpen:false, page:"Home", open:null});
   }
@@ -1245,7 +1128,6 @@ export default class PulseLogic extends DCLogic {
     const fresh = page === "Home" && st.page === "Home" && st.thread.length ? {thread:[], typed:0, draft:""} : {};
     if (fresh.thread) clearInterval(this._t);
     this.setState(Object.assign({page: page === "Approvals" ? "Agents" : page, open:null, showNotifs:false, filterMenuOpen:false}, tab, fresh, extra || {}));
-    if (page === "Dashboard") this.startKpiCount();
   }
   toggleIn(key, value){
     this.setState(prev => {
@@ -1265,18 +1147,9 @@ export default class PulseLogic extends DCLogic {
   askMini(q){
     const a = pickAnswer(q);
     this.setState(prev => ({
-      miniThread: prev.miniThread.concat([{role:"user", text:q}, {role:"helios", text:a.text}]),
+      miniThread: prev.miniThread.concat([{role:"user", text:q}, {role:"helios", text:a.text, answer:a}]),
       miniDraft: ""
     }));
-  }
-  addWorkTask(){
-    this.setState(prev => {
-      const title = prev.newTask.trim();
-      if (!title) return {newTask:""};
-      return {newTask:"", addedTasks: [{id:"n" + Date.now(), title, status:"Not started",
-        priority:prev.newPriority, who:"MK", due:"No due date", late:false,
-        client:"No client", day:"Any day", mins:"Mins", view:"All tasks"}].concat(prev.addedTasks)};
-    });
   }
   addCustom(){
     this.setState(prev => {
@@ -1291,12 +1164,14 @@ export default class PulseLogic extends DCLogic {
       return {extraFilters: prev.extraFilters.concat([name]), customFilter:"", aspect:name, filterMenuOpen:false};
     });
   }
+  /* Agents answer from the live records and only ever propose. */
   sendToAgent(q){
     const id = this.state.agentId;
+    const a = pickAnswer(q);
     this.setState(prev => {
       const extra = (prev.agentExtra[id] || []).concat([
         {kind:"user", text:q},
-        {kind:"agent", text:"on it. i'll come back when there's something to decide — nothing that changes a record goes through without your yes."}
+        {kind:"agent", text:a.text + " Nothing changes a record or reaches a customer without your approval."}
       ]);
       return {agentExtra: Object.assign({}, prev.agentExtra, {[id]: extra}), agentDraft:""};
     });
@@ -1351,28 +1226,12 @@ export default class PulseLogic extends DCLogic {
       }, 450);
     }
     const st = this.state, page = st.page;
-    const openKeys = ORDER.filter(k => !st.resolved[k]);
     // Morning brief: an item is handled in the brief, or through the inbox item or approval it is tied to.
     const briefOpen = BRIEF.needs.filter(n => !(st.briefingDone[n.id] || (n.sync
       && ((n.sync.inbox && st.resolved[n.sync.inbox]) || (n.sync.approval && st.approved[n.sync.approval]))))).length;
 
     // Equal grid columns (width:max-content + 1fr) let a single thumb glide by
     // translateX(index * 100%) — no measurement, and identical motion everywhere.
-    const SLIDE = "transform .46s cubic-bezier(.22,.9,.16,1),background .3s var(--ease)";
-    const segTrack = (extra) => "position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;;border-radius:999px"
-      + "width:max-content;max-width:100%;align-items:center;padding:4px;background:var(--surface-faint);"
-      + "border:1px solid var(--border);border-radius:var(--r-sm,9px);backdrop-filter:blur(24px);"
-      + "box-shadow:inset 0 1px 3px rgba(0,0,0,.36),inset 0 -1px 0 var(--glass-highlight);" + (extra || "");
-    const segThumb = (count, index, fill) => {
-      const n = Math.max(1, count), i = Math.max(0, index);
-      const lift = "box-shadow:0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(0,0,0,.08);";
-      const glow = fill === "var(--accent)"
-        ? "box-shadow:0 2px 6px rgba(0,0,0,.3),0 4px 18px var(--accent-line),inset 0 1px 0 rgba(255,255,255,.34);background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%);background-blend-mode:overlay;"
-        : lift;
-      return "position:absolute;left:4px;top:4px;bottom:4px;z-index:0;pointer-events:none;"
-        + "width:calc((100% - 8px) / " + n + ");transform:translateX(" + (i * 100) + "%);"
-        + "border-radius:var(--r-ctl,9px);background-color:" + fill + ";transition:" + SLIDE + ";" + glow;
-    };
     const railStyle = (active) => "position:relative;width:" + (st.railOpen ? "100%" : "44px") + ";height:42px;flex:none;display:flex;align-items:center;"
       + (st.railOpen ? "gap:13px;justify-content:flex-start;padding:0 14px;font-size:14px;" : "gap:0;justify-content:center;")
       + "border:0;border-radius:14px;cursor:pointer;overflow:visible;"
@@ -1403,288 +1262,14 @@ export default class PulseLogic extends DCLogic {
 
     const workSec = WORK_SECTIONS.find(s => s.id === st.workSection) || WORK_SECTIONS[0];
     const workView = st.workViews[workSec.id] || workSec.views[0];
-    const allWorkTasks = st.addedTasks.concat(WORK_TASKS);
-    const openWork = allWorkTasks.filter(t => !(st.done[t.id] !== undefined ? st.done[t.id] : t.done));
-    /* ---- the operations control room ---- */
-    const opsOn = (w) => st.opsOff[w.id] === undefined ? w.on : !st.opsOff[w.id];
-    const opsStatusOf = (w) => opsOn(w) ? w.status : "paused";
-    const STATUS_TINT = {
-      healthy:[GREEN, "var(--ok-soft)", "Healthy"],
-      approval:[AMBER, "var(--warn-soft)", "Approval needed"],
-      failed:[RED, "var(--bad-soft)", "Failed"],
-      paused:[DIM, "var(--track)", "Paused"]
-    };
-    const KIND_LABEL = {routine:"AGENT ROUTINE", automation:"AUTOMATION", report:"SCHEDULED REPORT", task:"RECURRING TASK"};
-    const opsMatch = (w) => st.opsFilter === "all" ? true
-      : st.opsFilter === "active" ? opsOn(w)
-      : st.opsFilter === "attention" ? (w.status === "failed" || w.status === "approval")
-      : st.opsFilter === "approval" ? w.status === "approval"
-      : st.opsFilter === "failed" ? w.status === "failed"
-      : st.opsFilter === "dueToday" ? /tomorrow|:|today/i.test(w.next)
-      : w.kind === st.opsFilter;
-    const opsVisible = OPS_DEFS.filter(opsMatch);
-    const savedHours = OPS_DEFS.reduce((n, w) => n + parseInt(w.saved, 10), 0);
-
-    const opsModel = {
-      columns: ["Workflow", "Trigger", "Owner", "Next run", "Status", ""],
-      empty: opsVisible.length === 0,
-      create: () => this.setState({opsBuilderOpen:true, opsBuilderMode:"workflow", builderText:"", builderGenerated:false}),
-      schedule: () => this.setState({opsBuilderOpen:true, opsBuilderMode:"schedule", builderText:"", builderGenerated:false}),
-      teach: () => this.setState({opsBuilderOpen:true, opsBuilderMode:"teach", builderText:"", builderGenerated:false}),
-      summary: [
-        ["Active", String(OPS_DEFS.filter(opsOn).length), "active"],
-        ["Due today", String(OPS_DEFS.filter(w => /tomorrow|:|today/i.test(w.next)).length), "dueToday"],
-        ["Needs attention", String(OPS_DEFS.filter(w => w.status === "failed" || w.status === "approval").length), "attention"],
-        ["Time saved", savedHours + "h", "all"]
-      ].map(s => {
-        const on = st.opsFilter === s[2] && s[2] !== "all";
-        return {label:s[0].toUpperCase(), value:s[1],
-          active: on, inactive: !on,
-          valueColor: s[2] === "attention" ? AMBER : INK,
-          pick: () => this.setState({opsFilter: st.opsFilter === s[2] ? "all" : s[2]})};
-      }),
-      filters: OPS_FILTERS.map(fl => {
-        const on = st.opsFilter === fl[0];
-        const count = fl[0] === "all" ? OPS_DEFS.length
-          : fl[0] === "approval" ? OPS_DEFS.filter(w => w.status === "approval").length
-          : fl[0] === "failed" ? OPS_DEFS.filter(w => w.status === "failed").length
-          : OPS_DEFS.filter(w => w.kind === fl[0]).length;
-        return {label:fl[1], count:String(count), active:on, inactive:!on,
-          pick: () => this.setState({opsFilter:fl[0]})};
-      }),
-      rows: opsVisible.map(w => {
-        const tint = STATUS_TINT[opsStatusOf(w)];
-        return {
-          name:w.name, trigger:w.trigger, owner:w.owner, ownerInitials:w.initials,
-          nextRun: opsOn(w) ? w.next : "Paused", lastResult:w.last,
-          kindLabel: KIND_LABEL[w.kind], triggerKind: w.triggerKind,
-          status: tint[2], statusColor: tint[0],
-          statusStyle: "padding:3px 10px;border-radius:var(--r-sm,9px);font-size:11px;width:fit-content;background:" + tint[1] + ";color:" + tint[0],
-          rate: w.rate + "%",
-          ownerChip: "width:24px;height:24px;flex:none;border-radius:" + (w.ownerKind === "agent" ? "50%" : "8px")
-            + ";background:" + (w.ownerKind === "agent" ? "var(--accent)" : "var(--track)")
-            + ";color:" + (w.ownerKind === "agent" ? "#0b0c0b" : BODY)
-            + ";display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:600",
-          trackBg: opsOn(w) ? "var(--accent)" : "var(--track)",
-          knobLeft: opsOn(w) ? "19px" : "3px",
-          knobBg: opsOn(w) ? "var(--on-accent)" : DIM,
-          rowBg: st.opsOpen === w.id ? "var(--surface-2)" : "transparent",
-          open: () => this.setState({opsOpen:w.id}),
-          toggle: (e) => { if (e) e.stopPropagation();
-            this.setState(prev => ({opsOff: Object.assign({}, prev.opsOff, {[w.id]: opsOn(w)})})); }
-        };
-      })
-    };
-
-    const DAY_LOAD = {24:2, 25:3, 26:4, 27:5, 28:3, 29:0, 30:1, 31:2};
-    // A denser, Google-Calendar-style spread of events across the whole month —
-    // not just the last week — so the month grid actually has something in it.
-    const MONTH_EVENTS = [
-      [2,"o1"], [3,"o6"], [5,"o2"], [6,"o4"], [9,"o3"], [10,"o5"], [12,"o1"], [13,"o6"],
-      [16,"o2"], [17,"o4"], [19,"o3"], [20,"o5"], [23,"o1"], [24,"o2"], [24,"o5"],
-      [25,"o3"], [25,"o6"], [26,"o1"], [26,"o4"], [26,"o5"], [26,"o2"],
-      [27,"o1"], [27,"o2"], [27,"o3"], [27,"o4"], [27,"o5"],
-      [28,"o2"], [28,"o6"], [28,"o3"], [29,"o1"],
-      [30,"o4"], [30,"o1"], [31,"o5"], [31,"o2"]
-    ].map(e => { const w = OPS_DEFS.find(x => x.id === e[1]);
-      return w ? {day:e[0], name:w.name, color:STATUS_TINT[opsStatusOf(w)][0]} : null; }).filter(Boolean);
-    const eventsFor = (d) => MONTH_EVENTS.filter(e => e.day === d);
-
-    const calModel = {
-      monthLabel: st.opsScope === "week" ? "This week · 26 Aug" : "August 2026",
-      hint: "Everything Pulse will do on its own, and when.",
-      load: (st.opsOrder || ["o5","o2","o3","o10","o4","o6","o9","o8"]).length + " routines",
-      scopes: [["week","Week"],["month","Month"]].map(s => ({label:s[1],
-        style: "height:26px;padding:0 12px;border:0;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:11.5px;"
-          + (st.opsScope === s[0] ? "background:var(--pill-bg);color:var(--pill-ink);font-weight:500;box-shadow:0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5);" : "background:none;color:" + DIM),
-        pick: () => this.setState({opsScope:s[0]})})),
-      dayNames: ["MON","TUE","WED","THU","FRI","SAT","SUN"],
-      cellH: st.opsScope === "week" ? "height:118px" : "height:96px",
-      days: (st.opsScope === "week" ? [24,25,26,27,28,29,30]
-        : [null,null,null,null,null,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]
-      ).map(d => {
-        if (d === null) return {date:"", pick:() => {}, chips:[], hasMore:false,
-          cellStyle: st.opsScope === "week" ? "height:118px" : "height:96px" + ";border-radius:var(--r-sm,9px);background:none;border:1px dashed var(--border)"};
-        const today = d === 26, sel = st.opsDay === d && !today;
-        const evs = eventsFor(d);
-        const shown = evs.slice(0, st.opsScope === "week" ? 4 : 2);
-        const more = evs.length - shown.length;
-        return {date:String(d),
-          cellStyle: (st.opsScope === "week" ? "height:118px" : "height:96px")
-            + ";border-radius:8px;cursor:pointer;padding:7px 8px;display:flex;flex-direction:column;gap:4px;overflow:hidden;"
-            + "transition:border-color .2s var(--ease),background .2s var(--ease);"
-            + (today ? "background:var(--accent-faint);border:1.5px solid var(--accent)"
-              : sel ? "background:var(--surface-2);border:1.5px solid var(--border-strong)"
-              : "background:var(--surface-2);border:1px solid var(--border)"),
-          numStyle: "flex:none;width:20px;height:20px;border-radius:7px;display:flex;align-items:center;justify-content:center;"
-            + "font-family:var(--mono);font-size:11.5px;"
-            + (today ? "background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none);font-weight:600" : "color:var(--body)"),
-          chips: shown.map(e => ({label:e.name,
-            style: "display:flex;align-items:center;gap:5px;padding:2px 6px;border-radius:var(--chip-r,6px);background:var(--surface);"
-              + "font-size:10px;line-height:1.3;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-              + "border-left:2.5px solid " + e.color})),
-          hasMore: more > 0, moreLabel: "+" + more + " more",
-          pick: () => this.setState({opsDay:d})};
-      }),
-      monthTitle: "August 2026",
-      monthDays: [null,null,null,null,null,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31].map(d => {
-        if (d === null) return {date:"", pick:() => {}, chips:[], hasMore:false, moreLabel:"",
-          cellStyle:"min-height:104px;border-radius:var(--r-sm,9px);background:none;border:1px dashed var(--border)"};
-        const today = d === 26, sel = st.opsDay === d && !today;
-        const evs = eventsFor(d);
-        const shown = evs.slice(0, 3);
-        const more = evs.length - shown.length;
-        return {date:String(d),
-          cellStyle: "min-height:104px;border-radius:var(--r-sm,9px);cursor:pointer;padding:8px 9px;display:flex;flex-direction:column;gap:4px;overflow:hidden;"
-            + "transition:border-color .2s var(--ease),background .2s var(--ease);"
-            + (today ? "background:var(--accent-faint);border:1.5px solid var(--accent)"
-              : sel ? "background:var(--surface-2);border:1.5px solid var(--border-strong)"
-              : "background:var(--surface-2);border:1px solid var(--border)"),
-          numStyle: "flex:none;width:21px;height:21px;border-radius:7px;display:flex;align-items:center;justify-content:center;"
-            + "font-family:var(--mono);font-size:12px;"
-            + (today ? "background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none);font-weight:600" : "color:var(--body)"),
-          chips: shown.map(e => ({label:e.name,
-            style: "display:flex;align-items:center;gap:5px;padding:3px 7px;border-radius:var(--chip-r,6px);background:var(--surface);"
-              + "font-size:10.5px;line-height:1.3;color:var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-              + "border-left:2.5px solid " + e.color})),
-          hasMore: more > 0, moreLabel: "+" + more + " more",
-          pick: () => this.setState({opsDay:d})};
-      }),
-      legend: [{label:"Agent routine", bg:"var(--accent)"}, {label:"Automation", bg:"var(--neutral)"}, {label:"Nothing scheduled", bg:"var(--track)"}],
-      weekStats: (() => {
-        const sched = OPS_DEFS.filter(w => w.triggerKind === "schedule");
-        const runs = Object.keys(DAY_LOAD).reduce((n, k) => n + DAY_LOAD[k], 0);
-        const hours = OPS_DEFS.reduce((n, w) => n + (parseInt(w.saved, 10) || 0), 0);
-        const busiest = Object.keys(DAY_LOAD).reduce((a, b) => DAY_LOAD[b] > DAY_LOAD[a] ? b : a, "24");
-        return [
-          {label:"Runs this week", value:String(runs), note:"across " + sched.length + " routines"},
-          {label:"Busiest day", value:busiest + " Aug", note:DAY_LOAD[busiest] + " scheduled runs"},
-          {label:"Needs a person", value:String(OPS_DEFS.filter(w => opsStatusOf(w) === "approval").length), note:"waiting on an approval"},
-          {label:"Running clean", value:String(OPS_DEFS.filter(w => opsStatusOf(w) === "healthy").length), note:"routines with nothing to look at"},
-          {label:"Time saved", value:hours + "h", note:"per month, all routines"},
-          {label:"Median run", value:"31s", note:"across the last 200 runs"}
-        ];
-      })(),
-      nextUp: OPS_DEFS.filter(w => w.triggerKind === "schedule" && opsOn(w)).slice(0, 4).map(w => ({
-        name:w.name, when:w.next, owner:w.owner,
-        color: STATUS_TINT[opsStatusOf(w)][0]
-      })),
-      workload: "Expected workload this week: " + Object.keys(DAY_LOAD).reduce((n, k) => n + DAY_LOAD[k], 0) + " runs across " + OPS_DEFS.filter(w => w.triggerKind === "schedule").length + " routines",
-      recurring: OPS_DEFS.filter(w => w.triggerKind === "schedule").map(w => {
-        const on = opsOn(w);
-        return {name:w.name, cadence:w.trigger, owner:w.owner, next: on ? w.next : "Paused",
-          tileStyle: "width:30px;height:30px;flex:none;border-radius:var(--r-sm,11px);display:flex;align-items:center;justify-content:center;"
-            + (on ? "background:var(--accent-faint);color:var(--accent)" : "background:var(--track);color:" + DIM),
-          trackBg: on ? "var(--accent)" : "var(--track)",
-          knobLeft: on ? "19px" : "3px",
-          knobBg: on ? "var(--on-accent)" : DIM,
-          toggle: () => this.setState(prev => ({opsOff: Object.assign({}, prev.opsOff, {[w.id]: on})}))};
-      }),
-      agendaTitle: st.opsDay === 26 ? "Today" : "Wed " + st.opsDay + " Aug",
-      dragHint: true,
-      agenda: (st.opsOrder || ["o5","o2","o3","o10","o4","o6","o9","o8"]).map(id => OPS_DEFS.find(w => w.id === id)).filter(Boolean).map(w => ({
-        time: (w.trigger.match(/\d{2}:\d{2}/) || ["—"])[0],
-        name:w.name, owner:w.owner,
-        color: STATUS_TINT[opsStatusOf(w)][0],
-        opacity: st.opsDrag === w.id ? "0.5" : "1",
-        drag: () => this.setState({opsDrag:w.id}),
-        over: (e) => e.preventDefault(),
-        drop: (e) => { e.preventDefault();
-          this.setState(prev => {
-            const order = (prev.opsOrder || ["o5","o2","o3","o10","o4","o6","o9","o8"]).slice();
-            const from = order.indexOf(prev.opsDrag), to = order.indexOf(w.id);
-            if (from < 0 || to < 0 || from === to) return {opsDrag:null};
-            order.splice(to, 0, order.splice(from, 1)[0]);
-            return {opsOrder:order, opsDrag:null};
-          }); }
-      }))
-    };
-
-    const detailDef = OPS_DEFS.find(w => w.id === st.opsOpen);
-    const detailModel = detailDef ? (() => {
-      const tint = STATUS_TINT[opsStatusOf(detailDef)];
-      return {
-        open:true, name:detailDef.name, kindLabel:KIND_LABEL[detailDef.kind],
-        status:tint[2], statusStyle: "padding:3px 10px;border-radius:var(--r-sm,9px);font-size:11px;background:" + tint[1] + ";color:" + tint[0],
-        what:detailDef.what, why:detailDef.why,
-        close: () => this.setState({opsOpen:null}),
-        facts: [
-          {k:"OWNER", v:detailDef.owner, color:INK},
-          {k:"TRIGGER", v:detailDef.trigger, color:INK},
-          {k:"NEXT RUN", v: opsOn(detailDef) ? detailDef.next : "Paused", color:INK},
-          {k:"LAST RUN", v:detailDef.runs[0][0], color:INK},
-          {k:"SUCCESS RATE", v:detailDef.rate + "%", color: detailDef.rate > 90 ? GREEN : AMBER},
-          {k:"TIME SAVED", v:detailDef.saved, color:INK}
-        ],
-        steps: detailDef.steps.map((s, i, arr) => ({
-          n: String(i + 1), verb:s[0], detail:s[1], isGate: s[2] === "gate",
-          gateColor: AMBER,
-          dotBg: s[2] === "gate" ? "var(--warn-soft)" : i === 0 ? "var(--accent)" : "var(--surface-2)",
-          dotBorder: s[2] === "gate" ? "var(--warn-soft)" : i === 0 ? "var(--accent)" : "var(--border)",
-          dotInk: i === 0 ? "var(--on-accent)" : s[2] === "gate" ? AMBER : BODY,
-          lineStyle: "flex:1;width:1px;min-height:14px;background:" + (i === arr.length - 1 ? "transparent" : "var(--border)")
-        })),
-        runs: detailDef.runs.map(r => ({
-          started:r[0], duration:r[1], result:r[2], records:r[3], cost:r[4],
-          hasError: !!r[5], error:r[5] || "", errorColor:RED,
-          dot: r[2] === "ok" ? GREEN : r[2] === "partial" ? AMBER : RED,
-          resultStyle: "padding:2px 9px;border-radius:var(--r-sm,9px);font-size:10.5px;"
-            + (r[2] === "ok" ? "background:var(--ok-soft);color:" + GREEN
-               : r[2] === "partial" ? "background:var(--warn-soft);color:" + AMBER
-               : "background:var(--bad-soft);color:" + RED)
-        }))
-      };
-    })() : {open:false, steps:[], runs:[], facts:[]};
-
-    const BUILDER_COPY = {
-      workflow: {title:"Create a workflow", hint:"PLAIN ENGLISH FIRST",
-        placeholder:"Every Friday, review all open deals. Flag anything inactive for 10 days and prepare a summary for management.",
-        examples:["Chase quotes nobody replied to","Warn me before a certificate lapses"], save:"Create workflow"},
-      schedule: {title:"Schedule a task", hint:"RECURRING WORK",
-        placeholder:"Every Thursday at 9am, check stock against this week's jobs and raise the order lines.",
-        examples:["Monthly VAT return reminder","Weekly van checks"], save:"Schedule it"},
-      teach: {title:"Teach an agent", hint:"A NEW ROUTINE FOR AN AGENT",
-        placeholder:"When an invoice goes past 60 days, tell me what changed about how that customer pays before you draft anything.",
-        examples:["Watch payment behaviour","Summarise the week for management"], save:"Teach it"}
-    }[st.opsBuilderMode] || {title:"Create a workflow", hint:"PLAIN ENGLISH FIRST", placeholder:"Describe what should happen.", examples:[], save:"Create"};
-
-    const builderModel = {
-      open: st.opsBuilderOpen, title:BUILDER_COPY.title, hint:BUILDER_COPY.hint,
-      placeholder:BUILDER_COPY.placeholder, saveLabel:BUILDER_COPY.save,
-      text: st.builderText, generated: st.builderGenerated,
-      generateLabel: st.builderGenerated ? "Rebuild from the description" : "Build it",
-      footer: st.builderGenerated ? "Steps with effects always wait for your yes" : "Describe the outcome — Pulse works out the steps",
-      examples: BUILDER_COPY.examples.map(e => ({label:e, use: () => this.setState({builderText:e, builderGenerated:false})})),
-      setText: (e) => this.setState({builderText:e.target.value}),
-      generate: () => this.setState({builderGenerated:true}),
-      close: () => this.setState({opsBuilderOpen:false}),
-      save: () => this.setState({opsBuilderOpen:false, opsFilter:"all"}),
-      blocks: [
-        ["TRIGGER", "Every Friday at 17:00", "From “every Friday” in your description", "var(--accent-line)", "var(--accent)"],
-        ["FIND", "All open deals with no activity for 10 days", "", "var(--border)", "var(--faint)"],
-        ["CONDITION", "Skip deals already marked won or lost", "", "var(--border)", "var(--faint)"],
-        ["ACTION", "Flag each one and write a management summary", "", "var(--border)", "var(--faint)"],
-        ["AGENT", "Sales Agent", "It already has the deal context", "var(--border)", "var(--faint)"],
-        ["APPROVAL", "None — nothing leaves Pulse", "Add one if you want it emailed out", "var(--warn-soft)", AMBER],
-        ["SAFEGUARD", "Tries again by itself, then tells Operations", "", "var(--border)", "var(--faint)"],
-        ["NOTIFY", "Post to Home and the management group", "", "var(--border)", "var(--faint)"]
-      ].map(b => ({label:b[0], value:b[1], note:b[2], border:b[3], labelColor:b[4], edit: () => {}}))
-    };
+    const data = getState().data;
+    const waiting = approvals(data);
+    const openTaskList = openTasks(data);
+    const openEnquiries = data.enquiries.filter(e => e.status === "new" || e.status === "callback");
 
     /* ---- records: contacts, files, ontology ---- */
     const recAdded = st.addedRecords.find(r => r.id === st.recSection) || null;
     const recSec = REC_SECTIONS.find(s => s.id === st.recSection) || recAdded || REC_SECTIONS[0];
-    const askQ = st.recAsk.trim().toLowerCase();
-    const TAG_TINT = {staff:[LIME,""], customer:[BODY,""], supplier:[BODY,""],
-      watch:[AMBER,""], "on stop":[RED,""]};
-    const askTerms = askQ ? askQ.split(/\s+/).filter(w => w.length > 2 &&
-      ["the","and","for","who","any","anyone","all","are","with","from","that","show","find","list","get","people","contact","contacts"].indexOf(w) < 0) : [];
-    const matchedContacts = CONTACTS.filter(c => {
-      if (!askTerms.length) return true;
-      const hay = c.slice(0, 5).join(" ").toLowerCase();
-      return askTerms.some(t => hay.indexOf(t) > -1);
-    });
-
     const treeOpen = st.treeOpen;
     const expanded = st.treeExpanded;
     const activeFile = FILE_TREE.find(r => r.id === st.treeFile) || FILE_TREE.find(r => r.type === "file");
@@ -1714,24 +1299,8 @@ export default class PulseLogic extends DCLogic {
       module:["#9fd6f0", INK], predicate:["transparent", DIM]};
     const ontoSel = ONTO_NODES.find(n => n[0] === st.ontoNode) || ONTO_NODES[0];
 
-    const HERO = {
-      contacts:{eyebrow:"CONTACTS · " + CONTACTS.length + " ON FILE", title:"Everyone you deal with",
-        blurb:"Staff and external in one place. Ask in your own words — it matches on name, role, organisation and tag.",
-        placeholder:"Try “buyers in Cork”, “installers”, “on stop”…", kind:"KEYWORD", scroll:"SCROLL FOR THE FULL LIST",
-        suggestions:["on stop","installer","Casey","supplier"]},
-      files:{eyebrow:"FILES · " + FILE_TREE.filter(r => r.type === "file").length + " DOCUMENTS",
-        title:"Everything on record", blurb:"Contracts, certificates and invoices. Indexed pages are the ones Helios can read from.",
-        placeholder:"Search inside every document…", kind:"FULL TEXT", scroll:"SCROLL FOR THE VIEWER",
-        suggestions:["credit","expiry","framework","invoice"]},
-      ontology:{eyebrow:"ONTOLOGY", title:"Ontology", blurb:recSec.blurb,
-        placeholder:"", kind:"", scroll:"", suggestions:[]}
-    }[recSec.id] || {eyebrow:"RECORDS", title:recSec.label, blurb:"", placeholder:"", kind:"", scroll:"", suggestions:[]};
-
+    const fileCount = FILE_TREE.filter(r => r.type === "file").length;
     const recModel = {
-      title: HERO.title, blurb: HERO.blurb,
-      eyebrow: HERO.eyebrow, askPlaceholder: HERO.placeholder,
-      searchKind: HERO.kind, scrollHint: HERO.scroll,
-      hasHero: page === "Records" && recSec.id !== "ontology" && recSec.id !== "data" && !recAdded,
       isContacts: page === "Records" && recSec.id === "contacts",
       isFiles: page === "Records" && recSec.id === "files",
       isOntology: page === "Records" && recSec.id === "ontology",
@@ -1740,35 +1309,14 @@ export default class PulseLogic extends DCLogic {
       custom: recAdded,
       removeCustom: () => this.setState(prev => ({recSection:"ontology", addedRecords: prev.addedRecords.filter(r => r.id !== prev.recSection)})),
       openNew: () => this.setState({newRecOpen:true, newRecName:"", newRecTemplate:"Field sheet"}),
-      // On Files the hero field IS the in-file search, so there is only ever one
-      // search box on the page and it always drives what is shown below.
-      ask: recSec.id === "files" ? st.treeQuery : st.recAsk,
-      asking: recSec.id === "files" ? fileQ.length > 0 : askTerms.length > 0,
-      notAsking: recSec.id === "files" ? fileQ.length === 0 : askTerms.length === 0,
-      setAsk: (e) => this.setState(recSec.id === "files" ? {treeQuery:e.target.value} : {recAsk:e.target.value}),
-      clearAsk: () => this.setState(recSec.id === "files" ? {treeQuery:""} : {recAsk:""}),
-      askAnswer: recSec.id === "files"
-        ? (fileHits ? fileHits + " of " + FILE_TREE.filter(r => r.type === "file").length + " documents contain that" : "No document contains that")
-        : (matchedContacts.length
-          ? matchedContacts.length + " of " + CONTACTS.length + " match — on name, role, organisation and tag"
-          : "Nothing matched. It searches name, role, organisation and tag only."),
-      askTerms,
-      askSuggestions: HERO.suggestions.map(s => ({label:s,
-        use: () => this.setState(recSec.id === "files" ? {treeQuery:s} : {recAsk:s})})),
-      contactCols: ["Name","Role","Email","Organisation","Tag"],
-      tableCaption: askTerms.length
-        ? "Filtered by " + askTerms.map(t => "“" + t + "”").join(" or ")
-        : "Staff, customers and suppliers as one set of records.",
-      tableBadge: matchedContacts.length + " / " + CONTACTS.length,
-      tableFooter: "Showing " + matchedContacts.length + " of " + CONTACTS.length + " contacts",
-      contactsEmpty: matchedContacts.length === 0,
-      contacts: matchedContacts.map(c => {
-        const tint = TAG_TINT[c[4]] || [BODY,""];
-        return {name:c[0], role:c[1], email:c[2], org:c[3], tag:c[4], bg:c[5],
-          initials: c[0].split(" ").map(w => w[0]).slice(0,2).join(""),
-          tagStyle: "padding:3px 11px;border-radius:var(--r-sm,9px);font-size:11px;background:var(--chip);border:1px solid var(--chip-border);color:" + tint[0],
-          open: () => this.setState({recSection:"files"})};
-      })
+      // On Files the hero field is the in-file search, so there is only one search box on the page.
+      askPlaceholder: "Search inside every document",
+      ask: st.treeQuery,
+      asking: fileQ.length > 0,
+      setAsk: (e) => this.setState({treeQuery:e.target.value}),
+      clearAsk: () => this.setState({treeQuery:""}),
+      askAnswer: fileHits ? fileHits + " of " + fileCount + " documents contain that" : "No document contains that",
+      askSuggestions: ["RG-1042","survey","deposit","certificate"].map(s => ({label:s, use: () => this.setState({treeQuery:s})}))
     };
 
     const treeModel = {
@@ -1782,13 +1330,10 @@ export default class PulseLogic extends DCLogic {
       path: activeFile ? activeFile.path : "",
       fileTitle: activeFile ? activeFile.title : "",
       facts: activeFile ? activeFile.facts.map(k => ({k:k[0], v:k[1]})) : [],
-      body: activeFile ? activeFile.body : [],
-      links: activeFile ? activeFile.links.map(l => ({label:l[0],
-        open: () => this.setState({recSection: l[1] === "person" || l[1] === "org" ? "contacts" : "ontology"})})) : []
+      body: activeFile ? activeFile.body : []
     };
 
     /* ---- admin ---- */
-    const SEV = {high:RED, medium:AMBER, low:DIM};
     const adminCard = ADMIN_CARDS.find(c => c.id === st.adminOpen) || ADMIN_CARDS[0];
     const badgeTint = (kind) => kind === "bad" ? "background:var(--bad-soft);color:" + RED
       : kind === "warn" ? "background:var(--warn-soft);color:" + AMBER
@@ -1872,7 +1417,7 @@ export default class PulseLogic extends DCLogic {
       addAccount: () => {
         const f = st.peopleForm || {};
         if (!f.name || !f.email) return;
-        const entry = [f.name, "Invited", f.email, "—", "active", f.role || "Standard", "Just invited"];
+        const entry = [f.name, "Added this session", f.email, "Not set", "active", f.role || "Standard", "Not signed in"];
         this.setState(p => ({peopleExtra: (p.peopleExtra || []).concat([entry]), peopleAddOpen:false, peopleForm:{name:"",email:"",role:"Standard"}}));
       },
       rows: roster.map((p, i) => {
@@ -1906,57 +1451,6 @@ export default class PulseLogic extends DCLogic {
       })
     };
 
-    /* Each connection reads as a pairing — Pulse on the left, the system on the
-       right, joined by a live link whose colour carries the status. */
-    const integrationsModel = {
-      cards: INTEGRATIONS.map((it, idx) => {
-        const kindTint = {ok:[GREEN,"var(--ok-soft)"], warn:[AMBER,"var(--warn-soft)"], bad:[RED,"var(--bad-soft)"], off:[DIM,"var(--track)"]}[it.statusKind];
-        const live = it.statusKind === "ok" || it.statusKind === "warn";
-        const link = it.statusKind === "ok" ? "var(--accent)" : it.statusKind === "bad" ? RED : it.statusKind === "off" ? "var(--track)" : AMBER;
-        const on = (st.intOff || {})[it.name] ? false : it.statusKind !== "off";
-        const tint = it.tint === "var(--accent)" ? "var(--accent)" : it.tint;
-        const alpha = (hex, a) => hex.charAt(0) === "#" ? hex + a : hex;
-        return {name:it.name, glyph:it.glyph, blurb:it.blurb,
-          pairTitle: "Pulse + " + it.name,
-          status:it.status,
-          statusStyle:"flex:none;padding:3px 10px;border-radius:var(--chip-r,7px);font-size:10.5px;font-weight:500;background:" + kindTint[1] + ";color:" + kindTint[0],
-          lastSync:it.lastSync, usage:it.usage, auth:it.auth,
-          hasScopes: it.scopes.length > 0,
-          scopes: it.scopes.map(sc => ({label:sc})),
-          /* header art: dotted mesh + a bloom behind the two tiles */
-          artStyle: "position:relative;height:124px;display:flex;align-items:center;justify-content:center;gap:0;overflow:hidden;"
-            + "background:radial-gradient(120% 140% at 50% 120%, " + alpha(link, "26") + " 0%, transparent 62%),"
-            + "radial-gradient(90% 120% at 50% -20%, rgba(255,255,255,.05) 0%, transparent 60%), var(--surface-2);"
-            + "border-bottom:1px solid var(--border)",
-          meshStyle: "position:absolute;inset:0;pointer-events:none;opacity:.5;"
-            + "background-image:radial-gradient(" + alpha(link, "55") + " 1px, transparent 1px);"
-            + "background-size:9px 9px;"
-            + "-webkit-mask-image:radial-gradient(120% 130% at 50% 118%, #000 0%, transparent 66%);"
-            + "mask-image:radial-gradient(120% 130% at 50% 118%, #000 0%, transparent 66%)",
-          pulseTileStyle: "position:relative;z-index:1;width:58px;height:58px;flex:none;border-radius:var(--card-r,18px);display:flex;align-items:center;justify-content:center;"
-            + "background:var(--surface-strong);border:1px solid var(--border-strong);color:var(--accent);box-shadow:0 10px 26px rgba(0,0,0,.4)",
-          appTileStyle: "position:relative;z-index:1;width:58px;height:58px;flex:none;border-radius:var(--card-r,18px);display:flex;align-items:center;justify-content:center;"
-            + "background:linear-gradient(160deg," + alpha(tint, "3a") + "," + alpha(tint, "14") + "), var(--surface-strong);"
-            + "border:1px solid " + alpha(tint, "66") + ";color:" + tint
-            + ";box-shadow:0 10px 26px rgba(0,0,0,.4),inset 0 1px 0 " + alpha(tint, "33"),
-          wireStyle: "position:relative;z-index:0;width:58px;height:2px;flex:none;border-radius:2px;background:linear-gradient(90deg,"
-            + alpha(link, "00") + "," + link + "," + alpha(link, "00") + ");box-shadow:0 0 12px " + link,
-          sparkStyle: "position:absolute;top:-2px;left:0;width:14px;height:6px;border-radius:3px;background:" + link
-            + ";filter:blur(2px);" + (live ? "animation:wireRun 2.6s var(--ease) " + (idx * 240) + "ms infinite" : "opacity:0"),
-          toggleTrackStyle: "position:relative;width:46px;height:26px;flex:none;border-radius:var(--r-ctl,13px);cursor:pointer;border:1px solid "
-            + (on ? "var(--accent)" : "var(--border)") + ";background:" + (on ? "var(--accent)" : "var(--track)")
-            + ";transition:background .24s var(--ease),border-color .24s var(--ease)",
-          toggleKnobStyle: "position:absolute;top:2px;left:" + (on ? "22px" : "2px") + ";width:20px;height:20px;border-radius:var(--r-sm,10px);"
-            + "background:" + (on ? "var(--on-accent)" : "var(--dim)") + ";transition:left .24s var(--ease),background .24s var(--ease)",
-          toggle: () => this.setState(p => ({intOff: Object.assign({}, p.intOff, {[it.name]: on})})),
-          actionLabel: it.statusKind === "bad" ? "Reconnect" : it.statusKind === "off" ? "Connect" : "View integration",
-          actionStyle: "height:32px;padding:0 14px;border-radius:var(--r-ctl,10px);font-size:12.5px;cursor:pointer;transition:border-color .2s var(--ease),color .2s var(--ease);"
-            + (it.statusKind === "bad"
-                ? "background:var(--bad-soft);border:1px solid " + RED + ";color:" + RED
-                : "background:var(--surface-2);border:1px solid var(--border);color:var(--body)")};
-      })
-    };
-
     const appearanceModel = {
       groups: ["Dark","Light"].map(g => ({
         label: g,
@@ -1977,13 +1471,8 @@ export default class PulseLogic extends DCLogic {
     };
 
     const adminModel = {
-      company: "Kilbride Group",
-      urgent: [
-        ["3", "employees awaiting access", AMBER, "var(--warn-soft)", "people"],
-        ["74", "duplicate records", AMBER, "var(--warn-soft)", "health"],
-        ["2", "security recommendations", AMBER, "var(--warn-soft)", "security"]
-      ].map(u => ({count:u[0], label:u[1], dot:u[2], border:u[3],
-        go: () => this.setState({adminOpen:u[4]})})),
+      company: "Rathmines Glass",
+      urgent: [],
       panelAnim: "animation:" + ((st.adminTick || 0) ? "panelSwapB" : "panelSwapA")
         + " .46s cubic-bezier(.16,1,.28,1) both",
       groups: ADMIN_GROUPS.filter(grp => !st.adminGroup || grp[0] === st.adminGroup).map(grp => ({
@@ -2021,308 +1510,22 @@ export default class PulseLogic extends DCLogic {
         icon: ADMIN_ICONS[adminCard.icon], tint: adminCard.tint, blurb: adminCard.blurb,
         hasHero: !!adminCard.heroText, heroLabel: adminCard.heroLabel || "",
         heroText: adminCard.heroText || "", heroAction: adminCard.heroAction || "",
-        hasIssues: !!adminCard.issues,
-        isDataHealth: adminCard.id === "health",
-        health: adminCard.trend ? (() => {
-          const peak = Math.max.apply(null, adminCard.trend);
-          const first = adminCard.trend[0], last = adminCard.trend[adminCard.trend.length - 1];
-          const pctDown = Math.round(100 * (first - last) / first);
-          return {
-            summary: "Open issues fallen " + pctDown + "% over the last 7 scans",
-            bars: adminCard.trend.map((v, i, arr) => ({
-              h: Math.max(6, Math.round(100 * v / peak)) + "%",
-              bg: i === arr.length - 1 ? "var(--accent)" : "var(--track)",
-              value: v
-            })),
-            severity: adminCard.bySeverity.map(s => ({
-              label:s[0], count:s[1],
-              pct: Math.round(100 * Number(s[1]) / adminCard.bySeverity.reduce((n, x) => n + Number(x[1]), 0)) + "%",
-              bg: s[2]
-            }))
-          };
-        })() : null,
-        issues: (adminCard.issues || []).map(it => ({title:it[0], count:it[1],
-          dot: SEV[it[2]] || DIM, fix:it[3], action:it[4]})),
         listLabel: adminCard.listLabel || "SETTINGS",
         rows: adminRows(adminCard),
-        audit: "Every change here is written to the audit log as you",
+        audit: "Changes here are listed under Audit log for this session",
         isPeople: adminCard.id === "people", isIntegrations: adminCard.id === "integrations",
-        isAppearance: adminCard.id === "appearance",
-        showGenericRows: adminCard.id !== "people" && adminCard.id !== "integrations" && adminCard.id !== "appearance" && adminRows(adminCard).length > 0,
+        isAppearance: adminCard.id === "appearance", isVat: adminCard.id === "vat", isReset: adminCard.id === "datamgmt",
+        showGenericRows: ["people","integrations","appearance","vat","datamgmt"].indexOf(adminCard.id) < 0 && adminRows(adminCard).length > 0,
         people: adminCard.id === "people" ? peopleModel : null,
-        integrations: adminCard.id === "integrations" ? integrationsModel : null,
         appearance: adminCard.id === "appearance" ? appearanceModel : null
-      } : {rows:[], issues:[]}
-    };
-
-    /* ---- activity ---- */
-    const feeds = this.feeds || {data:[], people:[], ai:[]};
-    const allEvents = STREAM_DEFS.flatMap(d => feeds[d.id] || []);
-    const ago = (at) => {
-      const s = Math.max(1, Math.round((Date.now() - at) / 1000));
-      return s < 60 ? s + " seconds ago" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago";
-    };
-    const STATUS_TINT2 = {completed:[GREEN,"var(--ok-soft)","completed"], working:[LIME,"var(--accent-faint)","working"],
-      failed:[RED,"var(--bad-soft)","failed"], awaiting:[AMBER,"var(--warn-soft)","awaiting approval"]};
-    const statusChip = (st2) => {
-      const t = STATUS_TINT2[st2] || STATUS_TINT2.completed;
-      return "flex:none;padding:1px 8px;border-radius:var(--chip-r,6px);font-size:9.5px;font-weight:500;white-space:nowrap;"
-        + "letter-spacing:.01em;background:" + t[1] + ";color:" + t[0];
-    };
-    const shortAgo = (at) => {
-      const s = Math.max(1, Math.round((Date.now() - at) / 1000));
-      return s < 60 ? s + "s" : s < 3600 ? Math.round(s / 60) + "m" : Math.round(s / 3600) + "h";
-    };
-    const kpiMatch = (e) => {
-      if (st.actKpi === "all") return true;
-      if (st.actKpi === "people") return e.stream === "people";
-      if (st.actKpi === "ai") return e.stream === "ai";
-      if (st.actKpi === "attention") return e.status === "failed" || e.status === "awaiting";
-      return true;
-    };
-    const logQ = st.actQuery.trim().toLowerCase();
-    const auditRows = allEvents.filter(kpiMatch)
-      .filter(e => !logQ || (e.title + " " + e.note + " " + e.actor + " " + e.rel + " " + e.src).toLowerCase().includes(logQ))
-      .sort((a, b) => b.at - a.at);
-    const openEvent = allEvents.find(e => e.id === st.actOpen);
-
-    /* The Agents lens is its own page, not the generic board with two empty
-       lanes: agent-specific numbers, a roster of what each agent is doing, and
-       the AI lane given the width beside it. */
-    const agentLens = st.actKpi === "ai";
-    const AGENT_STATE = {working:[LIME,"working"], complete:[GREEN,"idle"], waiting:[AMBER,"waiting on you"],
-      thinking:["#6ad0f0","thinking"], attention:[RED,"needs attention"]};
-    const solo = AGENT_DEFS.filter(a => !a.group);
-    const actionsFor = (i) => [84,62,47,38,34,29,24][i] || 18;
-    const agentRoster = solo.map((a, i) => {
-      const t = AGENT_STATE[a.state] || AGENT_STATE.complete;
-      const live = a.state === "working" || a.state === "thinking";
-      const acts = actionsFor(i);
-      return {name:a.name, shape:a.shape, tint:a.tint, state:a.state,
-        stateLabel:t[1], preview:a.preview, actions:String(acts),
-        dotStyle: "width:6px;height:6px;flex:none;border-radius:50%;background:" + t[0]
-          + (live ? ";box-shadow:0 0 8px " + t[0] + ";animation:breathe 1.6s ease-in-out infinite" : ""),
-        stateStyle: "font-family:" + MONO + ";font-size:9px;letter-spacing:0.12em;color:" + t[0],
-        barStyle: "height:2px;border-radius:2px;width:" + Math.round(100 * acts / 84) + "%;background:" + t[0],
-        style: "display:flex;flex-direction:column;gap:10px;width:100%;padding:14px 15px;text-align:left;cursor:pointer;"
-          + "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);backdrop-filter:blur(20px);"
-          + "transition:border-color .22s var(--ease),transform .2s var(--ease);animation:glide .5s var(--ease) " + (i * 60) + "ms both",
-        go: () => this.setState({page:"Agents", agentOpen:a.id})};
-    });
-    /* Needs attention is a triage queue, not a feed: one row per distinct
-       problem, deduped and oldest first, each answering what happened, why it
-       matters and what can be done. */
-    const attentionLens = st.actKpi === "attention";
-    const seenTri = {};
-    const attentionItems = allEvents
-      .filter(e => e.status === "failed" || e.status === "awaiting")
-      .filter(e => { const k = e.title + "|" + e.actor + "|" + e.rel; if (seenTri[k]) return false; seenTri[k] = 1; return true; })
-      .sort((a, b) => a.at - b.at);
-    const WHY = {
-      failed: ["Nothing was lost — the work is queued and posts on reconnect.", "Retry", "Open the connection"],
-      awaiting: ["Drafted and parked. It only moves when you say yes.", "Review and decide", "Open the record"]
-    };
-    const triageGroups = [
-      ["failed", "FAILED", "Stopped working. Nothing lost.", RED, "var(--bad-soft)"],
-      ["awaiting", "WAITING ON YOUR YES", "Written, never sent.", AMBER, "var(--warn-soft)"]
-    ].map(g => {
-      const rows = attentionItems.filter(e => e.status === g[0]);
-      return {key:g[0], label:g[1], blurb:g[2], count:String(rows.length), any: rows.length > 0,
-        labelStyle: "font-family:" + MONO + ";font-size:9.5px;letter-spacing:0.14em;color:" + g[3],
-        rows: rows.map((e, i) => ({
-          title:e.title, note:e.note, actor:e.actor, rel:e.rel,
-          why: WHY[g[0]][0], primary: WHY[g[0]][1], secondary: WHY[g[0]][2],
-          waited: "waiting " + shortAgo(e.at),
-          railStyle: "position:absolute;left:0;top:0;bottom:0;width:2px;background:" + g[3],
-          chip: g[0] === "failed" ? "failed" : "awaiting your yes",
-          chipStyle: "flex:none;padding:2px 9px;border-radius:var(--chip-r,6px);font-size:9.5px;font-weight:500;background:" + g[4] + ";color:" + g[3],
-          primaryStyle: "flex:none;height:30px;padding:0 14px;border:0;border-radius:var(--cta-r,10px);background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none);"
-            + "font-size:12.5px;font-weight:500;cursor:pointer;transition:transform .18s var(--ease)",
-          style: "position:relative;display:flex;flex-direction:column;gap:9px;padding:15px 17px 15px 19px;background:var(--surface);"
-            + "border:1px solid var(--border);border-radius:var(--card-r,18px);backdrop-filter:blur(20px);overflow:hidden;"
-            + "transition:border-color .22s var(--ease);animation:glide .5s var(--ease) " + (i * 55) + "ms both",
-          open: () => this.setState({actOpen:e.id})
-        }))};
-    });
-    /* The People lens answers who is doing what right now — a roster of the
-       staff with access, what each last touched, and what is parked on them. */
-    const peopleLens = st.actKpi === "people";
-    const peopleEvents = (feeds.people || []);
-    const staff = PEOPLE.slice(0, 6);
-    const P_STATE = [[LIME,"active now"],[LIME,"active now"],["#6ad0f0","in a record"],[GREEN,"idle"],[AMBER,"away"],[GREEN,"idle"]];
-    const actsFor = (i) => [38,31,24,17,11,6][i] || 4;
-    const peopleRoster = staff.map((p, i) => {
-      const t = P_STATE[i % P_STATE.length];
-      const live = t[1] === "active now" || t[1] === "in a record";
-      const acts = actsFor(i);
-      const last = peopleEvents[i % Math.max(1, peopleEvents.length)];
-      const waiting = i === 2 || i === 4;
-      return {name:p[0], role:p[1], org:p[3],
-        initials: p[0].split(" ").map(w => w[0]).slice(0, 2).join("").toUpperCase(),
-        stateLabel:t[1], actions:String(acts),
-        preview: last ? last.title : "Nothing today",
-        avatarStyle: "width:34px;height:34px;flex:none;border-radius:var(--r-md,12px);background:var(--surface-2);border:1px solid var(--border);"
-          + "color:var(--body);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:500",
-        dotStyle: "width:6px;height:6px;flex:none;border-radius:50%;background:" + t[0]
-          + (live ? ";box-shadow:0 0 8px " + t[0] + ";animation:breathe 1.6s ease-in-out infinite" : ""),
-        stateStyle: "font-family:" + MONO + ";font-size:9px;letter-spacing:0.12em;color:" + t[0],
-        barStyle: "height:2px;border-radius:2px;width:" + Math.round(100 * acts / 38) + "%;background:" + t[0],
-        waiting, waitLabel: waiting ? "1 waiting on them" : "",
-        style: "display:flex;flex-direction:column;gap:10px;width:100%;padding:14px 15px;text-align:left;cursor:pointer;"
-          + "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);backdrop-filter:blur(20px);"
-          + "transition:border-color .22s var(--ease),transform .2s var(--ease);animation:glide .5s var(--ease) " + (i * 60) + "ms both",
-        go: () => this.setState({page:"People"})};
-    });
-    const actModel = {
-      agentLens, attentionLens, peopleLens,
-      genericLens: !agentLens && !attentionLens && !peopleLens,
-      showLanes: !attentionLens,
-      eyebrow: agentLens ? "AGENT ACTIVITY" : attentionLens ? "TRIAGE" : peopleLens ? "PEOPLE ACTIVITY" : "ACTIVITY",
-      heading: agentLens ? "What the agents did" : attentionLens ? "What needs you" : peopleLens ? "Who did what" : "Everything happening now",
-      subhead: agentLens
-        ? solo.length + " agents are registered. Every action below went through a tool they were granted, and anything that changes data is still waiting on you."
-        : attentionLens
-          ? "Everything parked waiting on your decision, oldest first. Nothing moves until you say yes."
-          : peopleLens
-            ? "42 of 48 staff have used Pulse today. Every edit, approval and decision below is written against the person who made it."
-            : "Data arriving, people acting and agents working — then the audit trail underneath.",
-      peopleKpis: [
-        ["Active today", "42 of 48", "signed in and working", LIME],
-        ["Decisions made", "27", "approvals and sign-offs", GREEN],
-        ["Waiting on someone", "5", "parked on a person", AMBER],
-        ["Records touched", "184", "edits written to the spine", "#6ad0f0"]
-      ].map((k, ki) => ({label:k[0], value:k[1], hint:k[2], dot:k[3],
-        valueColor: k[3] === RED || k[3] === AMBER ? k[3] : INK,
-        style: "padding:15px 17px 17px;border-radius:var(--card-r,18px);text-align:left;background:var(--surface);border:1px solid var(--border);"
-          + "backdrop-filter:blur(20px);animation:springIn .5s var(--ease) " + (ki * 70) + "ms both"})),
-      peopleRoster,
-      triage: triageGroups,
-      triageEmpty: attentionItems.length === 0,
-      attentionKpis: [
-        ["Awaiting your yes", String(attentionItems.filter(e => e.status === "awaiting").length), "drafted, never sent", AMBER],
-        ["Oldest wait", attentionItems.length ? shortAgo(attentionItems[0].at) : "—", "since it was raised", "#6ad0f0"],
-        ["Decided today", "27", "approvals and sign-offs", GREEN],
-        ["Handled without you", "212", "closed by agents today", LIME]
-      ].map((k, ki) => ({label:k[0], value:k[1], hint:k[2], dot:k[3],
-        valueColor: k[3] === RED || k[3] === AMBER ? k[3] : INK,
-        style: "padding:15px 17px 17px;border-radius:var(--card-r,18px);text-align:left;background:var(--surface);border:1px solid var(--border);"
-          + "backdrop-filter:blur(20px);animation:springIn .5s var(--ease) " + (ki * 70) + "ms both"})),
-      agentKpis: [
-        ["Actions today", "318", "through granted tools", LIME],
-        ["Working now", String(solo.filter(a => a.state === "working" || a.state === "thinking").length) + " of " + solo.length, "the rest are idle", "#6ad0f0"],
-        ["Waiting on your yes", String(solo.filter(a => a.state === "waiting").length), "drafted, never sent", AMBER],
-        ["Up to date", String(solo.filter(a => a.state === "complete" || a.state === "idle").length), "nothing left to do", GREEN]
-      ].map((k, ki) => ({label:k[0], value:k[1], hint:k[2], dot:k[3],
-        valueColor: k[3] === RED || k[3] === AMBER ? k[3] : INK,
-        style: "padding:15px 17px 17px;border-radius:var(--card-r,18px);text-align:left;background:var(--surface);border:1px solid var(--border);"
-          + "backdrop-filter:blur(20px);animation:springIn .5s var(--ease) " + (ki * 70) + "ms both"})),
-      roster: agentRoster,
-      laneCols: (agentLens || peopleLens) ? "minmax(0,1fr)" : "repeat(3,minmax(0,1fr))",
-      togglePause: () => this.setState(p => ({actPaused: !p.actPaused})),
-      pauseLabel: st.actPaused ? "Resume live view" : "Pause live view",
-      pauseIcon: st.actPaused ? "M7 4.5v15l13-7.5-13-7.5Z" : "M9 5.5v13 M15 5.5v13",
-      pauseStyle: "height:36px;display:flex;align-items:center;gap:8px;padding:0 15px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:13px;font-weight:500;"
-        + "transition:background .2s var(--ease),border-color .2s var(--ease);"
-        + (st.actPaused ? "background:var(--accent);border:1px solid var(--accent);color:var(--on-accent)"
-                        : "background:var(--chip);border:1px solid var(--chip-border);color:var(--body)"),
-      kpis: [
-        ["Events today", "1,284", "all", "across every source", LIME],
-        ["Employees active", "42", "people", "of 48 with access", "#f0c04b"],
-        ["AI actions", "318", "ai", "by " + solo.length + " installed agents", "#6ad0f0"],
-        ["Need your yes", "7", "attention", "drafted and waiting on you", AMBER]
-      ].map((k, ki) => {
-        const on = st.actKpi === k[2];
-        return {label:k[0], value:k[1], hint:k[3], dot:k[4],
-          labelColor: on ? "var(--on-accent-2)" : "var(--dim)",
-          valueColor: on ? "var(--on-accent)" : (k[2] === "attention" ? AMBER : INK),
-          hintColor: on ? "var(--on-accent-2)" : "var(--faint)",
-          style: "padding:16px 18px 18px;border-radius:var(--card-r,18px);cursor:pointer;text-align:left;"
-            + "transition:background .2s var(--ease),border-color .2s var(--ease),transform .18s var(--ease);"
-            + (on ? "background:var(--accent);border:1px solid var(--accent)"
-                  : "background:var(--surface);border:1px solid var(--border);backdrop-filter:blur(20px)"),
-          pick: () => this.setState({actKpi: on ? "all" : k[2]})};
-      }).map((k, ki) => Object.assign(k, {style: k.style + ";animation:springIn .5s var(--ease) " + (ki * 70) + "ms both"})),
-      streams: (agentLens ? STREAM_DEFS.filter(d => d.id === "ai")
-        : peopleLens ? STREAM_DEFS.filter(d => d.id === "people") : STREAM_DEFS).map((d, di) => {
-        const items = (feeds[d.id] || []).filter(kpiMatch);
-        const hovered = st.actHover === d.id;
-        return {title:d.title, sub:d.sub, icon:d.icon, tint:d.tint, delay: (di * 110) + "ms",
-          state: st.actPaused ? "PAUSED" : hovered ? "HELD" : "LIVE",
-          stateColor: st.actPaused || hovered ? "var(--faint)" : d.tint,
-          empty: items.length === 0,
-          enter: () => this.setState({actHover:d.id}),
-          leave: () => this.setState(p => (p.actHover === d.id ? {actHover:null} : null)),
-          items: items.map((e, i) => {
-            const t = STATUS_TINT2[e.status] || STATUS_TINT2.completed;
-            return {title:e.title, note:e.note, status:t[2], statusColor:t[0],
-              statusStyle: statusChip(e.status),
-              // Only unfinished work earns a chip; everything else says it with the rail.
-              showChip: e.status !== "completed",
-              rail: e.status === "completed" ? "var(--track)" : t[0],
-              actor: e.actor, rel: e.rel, short: shortAgo(e.at),
-              srcAbbr: SRC_ABBR[e.src] || "PL", srcTint: SRC_TINT[e.src] || LIME,
-              isWorking: e.status === "working", progress: Math.round(e.progress) + "%",
-              style: "position:relative;padding:9px 11px 10px 13px;border-radius:var(--r-sm,10px);cursor:pointer;margin-bottom:3px;"
-                + "background:" + (i === 0 && e.fresh ? "var(--surface-2)" : "transparent") + ";"
-                + "transition:background .2s var(--ease);"
-                + (e.fresh && i === 0
-                  ? (e.status === "failed" ? "animation:cardIn .34s var(--ease) both,failFlash .9s var(--ease) 1"
-                                           : "animation:cardIn .34s var(--ease) both,glowIn 1.4s var(--ease) 1")
-                  : ""),
-              open: () => this.setState({actOpen:e.id})};
-          })};
-      }),
-      query: st.actQuery,
-      setQuery: (e) => this.setState({actQuery:e.target.value}),
-      auditCols: ["Time","Event","Person or agent","Related record","Source","Status"],
-      auditCaption: logQ ? "Filtered by “" + st.actQuery.trim() + "”"
-        : st.actKpi === "all" ? "Every event, with who or what caused it."
-        : "Filtered by the metric above.",
-      auditBadge: auditRows.length + " shown",
-      auditFooter: "Showing " + auditRows.length + " of " + allEvents.length + " events in this session",
-      auditFilters: ["Last 24 hours","Anyone","Any system","Any type","Any status"].map(l => ({label:l,
-        style: "height:34px;display:flex;align-items:center;gap:7px;padding:0 13px;background:var(--chip);border:1px solid var(--chip-border);"
-          + "border-radius:var(--r-sm,9px);font-size:12.5px;color:var(--dim);cursor:pointer;white-space:nowrap;transition:border-color .2s var(--ease),color .2s var(--ease)",
-        pick: () => {}})),
-      audit: auditRows.slice(0, 12).map(e => ({
-        when: new Date(e.at).toLocaleTimeString("en-IE", {hour:"2-digit", minute:"2-digit", second:"2-digit"}),
-        title:e.title, actor:e.actor, rel:e.rel, src:e.src,
-        status: (STATUS_TINT2[e.status] || STATUS_TINT2.completed)[2],
-        statusStyle: statusChip(e.status),
-        open: () => this.setState({actOpen:e.id})
-      })),
-      detailOpen: !!openEvent,
-      closeDetail: () => this.setState({actOpen:null}),
-      detail: openEvent ? (() => {
-        const t = STATUS_TINT2[openEvent.status] || STATUS_TINT2.completed;
-        const streamName = {data:"NEW DATA", people:"EMPLOYEE ACTIVITY", ai:"AI ACTIVITY"}[openEvent.stream];
-        return {eyebrow: streamName + " · " + openEvent.src.toUpperCase(),
-          title:openEvent.title, note:openEvent.note, status:t[2],
-          statusStyle: statusChip(openEvent.status),
-          why: openEvent.stream === "ai"
-            ? "An agent routine matched this record, so the agent acted within the permissions it was granted."
-            : openEvent.stream === "data"
-              ? "The source system pushed this in, and the record spine matched it to an existing account."
-              : "A person with the permission to do it made this decision, and it was written as them.",
-          facts: [{k:"RESPONSIBLE", v:openEvent.actor}, {k:"SOURCE SYSTEM", v:openEvent.src},
-            {k:"RELATED RECORD", v:openEvent.rel}, {k:"STATUS", v:t[2]},
-            {k:"WHEN", v: new Date(openEvent.at).toLocaleTimeString("en-IE")},
-            {k:"EVENT ID", v: openEvent.id.toUpperCase()}],
-          hasDiff: openEvent.stream === "people" || openEvent.stream === "data",
-          diff: [{field:"Status", before:"active", after:"on stop"},
-            {field:"Credit limit", before:"€20,000", after:"€20,000"},
-            {field:"Billing email", before:"—", after:"accounts@dunneandsons.ie"}],
-          related: [openEvent.rel, openEvent.actor, openEvent.src],
-          audit: "Written to the event log · immutable · " + openEvent.id.toUpperCase(),
-          canUndo: openEvent.stream === "people" && openEvent.status === "completed"};
-      })() : {facts:[], diff:[], related:[]}
+      } : {rows:[]}
     };
 
     const g = this.graph, live = this.searches || [];
     const PHASE_WORD = {sweep:"expanding", path:"tracing", hold:"matched", fade:"clearing"};
     const graphModel = {
-      nodeCount: g ? g.nodes.length.toLocaleString("en-IE") : "—",
-      edgeCount: g ? g.edges.length.toLocaleString("en-IE") : "—",
+      nodeCount: g ? g.nodes.length.toLocaleString("en-IE") : "0",
+      edgeCount: g ? g.edges.length.toLocaleString("en-IE") : "0",
       running: live.filter(s => s.delay <= 0).length + " OF " + live.length,
       queries: live.map((s, i) => {
         const settled = Math.min(s.order.length, Math.floor(s.reveal));
@@ -2341,7 +1544,7 @@ export default class PulseLogic extends DCLogic {
         count: g ? String((this._legendCounts || (this._legendCounts = (() => {
           const c = new Array(CLUSTERS.length).fill(0);
           for (const nd of g.nodes) if (nd.kind !== "core" && nd.cluster >= 0) c[nd.cluster]++;
-          return c; })()))[i]) : "—"}))
+          return c; })()))[i]) : "0"}))
     };
 
     const oq = st.ontoQuery || "", ontoSearchRes = st.ontoResult;
@@ -2357,7 +1560,7 @@ export default class PulseLogic extends DCLogic {
       fromLabel: ontoSearchRes ? ontoSearchRes.from : "", toLabel: ontoSearchRes ? ontoSearchRes.to : "",
       hopsLabel: ontoSearchRes && ontoSearchRes.hops != null ? ontoSearchRes.hops + " hop" + (ontoSearchRes.hops === 1 ? "" : "s") + " between records" : "",
       connectedLabel: ontoSearchRes && ontoSearchRes.connected
-        ? (ontoSearchRes.connected.length ? "Also connected to " + ontoSearchRes.connected.join(", ") : "No other clusters reached this time — try again")
+        ? (ontoSearchRes.connected.length ? "Also connected to " + ontoSearchRes.connected.join(", ") : "No other clusters reached this time. Try again.")
         : ""
     };
 
@@ -2398,9 +1601,9 @@ export default class PulseLogic extends DCLogic {
       }),
       selectedLabel: ontoSel[0],
       selectedNote: ontoSel[5],
-      legend: [["Core entity","var(--accent)", ONTO_NODES.filter(n => n[1] === "entity").length],
-        ["Read through the spine","var(--neutral)", ONTO_NODES.filter(n => n[1] === "ledger").length],
-        ["Module entity","#9fd6f0", ONTO_NODES.filter(n => n[1] === "module").length],
+      legend: [["Core record","var(--accent)", ONTO_NODES.filter(n => n[1] === "entity").length],
+        ["Money, read from Xero or Square (simulated)","var(--neutral)", ONTO_NODES.filter(n => n[1] === "ledger").length],
+        ["Operational record","#9fd6f0", ONTO_NODES.filter(n => n[1] === "module").length],
         ["Predicate","var(--track)", ONTO_NODES.filter(n => n[1] === "predicate").length]]
         .map(l => ({label:l[0], bg:l[1], count:String(l[2])})),
       layouts: [],
@@ -2451,7 +1654,8 @@ export default class PulseLogic extends DCLogic {
     };
 
     const areaDef = ASPECT_DEFS.find(x => x.id === st.aspect);
-    const areaLabel = st.aspect === "overview" ? NAV.board.label : areaDef ? areaDef.label : st.aspect;
+    const opsArea = OPS_AREAS.find(x => x.id === st.aspect);
+    const areaLabel = st.aspect === "overview" ? NAV.board.label : opsArea ? opsArea.label : areaDef ? areaDef.label : st.aspect;
     const chip = (on) => "height:31px;padding:0 14px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12.5px;white-space:nowrap;"
       + "transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease),transform .18s var(--ease);"
       + (on ? "background:var(--accent-faint);border:1px solid var(--accent-line);color:var(--ink)"
@@ -2461,391 +1665,13 @@ export default class PulseLogic extends DCLogic {
     const activeAgent = st.agents.find(a => a.id === st.agentId) || st.agents[0];
     const activeThread = activeAgent.thread.concat(st.agentExtra[activeAgent.id] || []);
 
-    const segStyle = (active) => "display:flex;align-items:center;gap:7px;height:30px;padding:0 14px;border:0;border-radius:var(--r-ctl,11px);cursor:pointer;font-size:12.5px;white-space:nowrap;"
-      + "transition:background .24s var(--ease),color .24s var(--ease),font-weight .24s var(--ease);"
-      + (active ? "background:var(--pill-bg);color:var(--pill-ink);font-weight:500;box-shadow:0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5);" : "background:none;color:var(--dim)");
     // active/inactive are booleans the template branches on — a changed style string
     // on a keyless reused node does not reliably commit.
     const seg = (label, active, go, count) => ({label, go, count: count || "",
       active: !!active, inactive: !active});
 
-    const importanceStyle = {
-      critical:{dot:RED, tileBg:"var(--bad-soft)"},
-      high:{dot:AMBER, tileBg:"var(--warn-soft)"},
-      normal:{dot:DIM, tileBg:"var(--track)"}
-    };
-    const rowFor = (k) => {
-      const it = ITEMS[k], expanded = st.open === k, imp = importanceStyle[it.importance];
-      return Object.assign({}, it, imp, {
-        expanded, chevron: expanded ? "180deg" : "0deg",
-        open: () => this.setState({open: expanded ? null : k}),
-        action: (e) => { if (e) e.stopPropagation(); this.setState({resolved:Object.assign({},st.resolved,{[k]:true}), open:null}); },
-        ask: (e) => { if (e) e.stopPropagation(); this.ask(it.title); }
-      });
-    };
-    const inboxKeys = openKeys.filter(k => st.inboxFilter === "All" || ITEMS[k].group === st.inboxFilter);
-    const pillStyle = (active) => "height:30px;padding:0 15px;border:0;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12.5px;white-space:nowrap;transition:background .24s var(--ease),color .24s var(--ease);"
-      + (active ? "background:var(--pill-bg);color:var(--pill-ink);font-weight:500;box-shadow:0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5);" : "background:none;color:var(--dim)");
 
-    const TASKS = [
-      {id:"t1", title:"Chase INV-10428 — Dunne & Sons", due:"09:30", who:"AN", queue:["mine","overdue"], subject:"Dunne & Sons Ltd", priority:"high", late:true},
-      {id:"t2", title:"Reassign Van 04 jobs off Ballincollig", due:"11:00", who:"MK", queue:["mine","overdue"], subject:"Ballincollig depot", priority:"high", late:true},
-      {id:"t3", title:"Approve purchase order PO-4471", due:"12:00", who:"MK", queue:["mine"], subject:"PO-4471", priority:"normal"},
-      {id:"t4", title:"Call Casey Builders about Thursday", due:"14:00", who:"TW", queue:["mine","team"], subject:"Casey Builders", priority:"normal"},
-      {id:"t5", title:"Sign off August counter stocktake", due:"16:30", who:"SB", queue:["team"], subject:"Head office", priority:"low"},
-      {id:"t6", title:"Assign installer to Thursday depot visit", due:"Tomorrow", who:"—", queue:["unassigned","upcoming"], subject:"site-visits.visit", priority:"high"},
-      {id:"t7", title:"VAT return — August", due:"Fri", who:"AN", queue:["team","upcoming"], subject:"Head office", priority:"normal"},
-      {id:"t8", title:"Ballincollig lease decision", due:"Thu", who:"MK", queue:["mine","upcoming"], subject:"Ballincollig depot", priority:"high"}
-    ];
-    const decorateTask = (t) => {
-      const done = !!st.done[t.id];
-      return Object.assign({}, t, {
-        checkOpacity: done ? "1" : "0",
-        fill: done ? LIME : "transparent",
-        ring: done ? LIME : "var(--track)",
-        color: done ? FAINT : INK,
-        strike: done ? "line-through" : "none",
-        dueColor: done ? FAINT : (t.late ? RED : "var(--mid)"),
-        showPriority: t.priority !== "normal",
-        prioBg: t.priority === "high" ? "var(--warn-soft)" : "var(--track)",
-        prioColor: t.priority === "high" ? AMBER : DIM,
-        toggle: () => this.setState({done:Object.assign({},st.done,{[t.id]:!done})})
-      });
-    };
-    const queueCounts = {
-      mine: TASKS.filter(t => t.queue.includes("mine")).length,
-      team: TASKS.filter(t => t.queue.includes("team")).length,
-      overdue: TASKS.filter(t => t.queue.includes("overdue")).length,
-      upcoming: TASKS.filter(t => t.queue.includes("upcoming")).length,
-      unassigned: TASKS.filter(t => t.queue.includes("unassigned")).length,
-      all: TASKS.length
-    };
-    const queues = [["mine","My work"],["team","Team"],["overdue","Overdue"],["upcoming","Next 7 days"],["unassigned","Unassigned"],["all","Everything"]].map(q => ({
-      label:q[1], count:String(queueCounts[q[0]]),
-      style: pillStyle(st.queue === q[0]) + ";display:flex;align-items:center;gap:8px",
-      countStyle: "font-family:"+MONO+";font-size:10.5px;color:" + (st.queue === q[0] ? "var(--pill-ink)" : FAINT),
-      pick: () => this.setState({queue:q[0]})
-    }));
-    const queueTasks = (st.queue === "all" ? TASKS : TASKS.filter(t => t.queue.includes(st.queue))).map(decorateTask);
-
-    const APPROVALS = [
-      {id:"a1", title:"Purchase order PO-4471 — €14,280", subject:"Munster Plumbing Supplies · raised by Aoife Nolan", age:"18m", status:"awaiting you",
-       steps:[{who:"Aoife Nolan",state:"raised 08:54",dot:GREEN},{who:"Martin Kilbride",state:"pending",dot:AMBER}],
-       work:{kind:"table", label:"PURCHASE ORDER", viewLabel:"View order",
-         headline:"PO-4471 · Munster Plumbing Supplies", sub:"Delivery Thursday 18 Sep · terms 30 days",
-         cols:["Line","Qty","Unit","Total"], align:["left","right","right","right"],
-         rows:[["22mm copper tube — 3m","240","€38.40","€9,216.00"],
-               ["Compression elbow 22mm","400","€4.10","€1,640.00"],
-               ["Solder ring coupler 22mm","600","€2.85","€1,710.00"],
-               ["Flux paste 350g","60","€28.57","€1,714.00"]],
-         totals:[["Net","€14,280.00"],["VAT 23% (reverse charge)","€0.00"],["Payable","€14,280.00"]],
-         thinking:[["Checked stock levels","All four lines are below reorder point"],
-                   ["Matched pricing","Unit prices equal the June supplier agreement"],
-                   ["Checked commitments","Three lines are committed to Thursday's jobs"],
-                   ["Checked threshold","€4,280 over Martin's sign-off limit, so it routed here"]],
-         tools:[["records.read","read"],["invoices.read","read"],["approvals.route","write"]],
-         risk:"No alternative supplier quote on file. Last price change was 14 June."}},
-      {id:"a2", title:"Credit limit increase — Casey Builders", subject:"€10,000 → €18,000 · raised by Niamh Cronin", age:"Yesterday", status:"awaiting you",
-       steps:[{who:"Niamh Cronin",state:"raised 16:02",dot:GREEN},{who:"Aoife Nolan",state:"approved 16:40",dot:GREEN},{who:"Martin Kilbride",state:"pending",dot:AMBER}],
-       work:{kind:"diff", label:"RECORD CHANGE", viewLabel:"View change",
-         headline:"Casey Builders Ltd · account CB-0142", sub:"Three fields change on approval, one unchanged",
-         diff:[["Credit limit","€10,000","€18,000"],["Terms","30 days","45 days"],["Risk band","B","B"],["Reviewed","14 Mar 2026","Today"]],
-         thinking:[["Read payment history","24 invoices, 22 paid on time, average 27 days"],
-                   ["Checked exposure","Current balance €7,400 — 74% of the existing limit"],
-                   ["Checked open work","€21k of quoted work would be blocked by the current limit"],
-                   ["Checked policy","Increases above €15,000 need your decision"]],
-         tools:[["records.read","read"],["invoices.read","read"],["records.update","write"]],
-         risk:"One late payment in February, 19 days over. Cleared in full."}},
-      {id:"a4", title:"Proposal — Ballincollig retrofit €62,400", subject:"Drafted by Helios · raised by Niamh Cronin", age:"3h", status:"awaiting you",
-       steps:[{who:"Niamh Cronin",state:"raised 06:10",dot:GREEN},{who:"Martin Kilbride",state:"pending",dot:AMBER}],
-       work:{kind:"doc", label:"PROPOSAL · 4 PAGES", viewLabel:"Read proposal",
-         headline:"Heating retrofit — Ballincollig depot", sub:"Prepared for Casey Builders Ltd · valid 30 days",
-         doc:[["Scope","Replace the depot's two oil boilers with a cascaded air-source system, re-balance the existing circuit and fit weather compensation controls. Work is phased over two weekends so the yard keeps running."],
-              ["Approach","Week one strips the plant room and lands the new units on the existing plinth. Week two commissions the cascade and hands over with a 12-month monitoring window."],
-              ["Commercials","€62,400 fixed price, 30% on order, 40% on plant delivery, 30% on handover. Excludes making good to the render."],
-              ["Why us","We hold the maintenance contract on the Glanmire site and carry the same plant in stock, so lead time is three weeks rather than nine."]],
-         totals:[["Plant","€38,900.00"],["Labour","€18,100.00"],["Controls and commissioning","€5,400.00"],["Total","€62,400.00"]],
-         thinking:[["Pulled the site record","Two oil boilers, 2009, last serviced March"],
-                   ["Priced from live stock","Plant is in stock at the Cork branch"],
-                   ["Reused past wording","Lifted scope language from the Glanmire proposal you approved"],
-                   ["Left a gap","No allowance for asbestos survey — flagged below"]],
-         tools:[["records.read","read"],["files.read","read"],["email.send","external"]],
-         risk:"No asbestos survey allowance. If the plant room needs one, add roughly €1,200."}},
-      {id:"a5", title:"Payment run — 14 suppliers €48,920", subject:"Scheduled by Cash Watch · Friday 19 Sep", age:"1h", status:"awaiting you",
-       steps:[{who:"Cash Watch",state:"proposed 09:40",dot:GREEN},{who:"Martin Kilbride",state:"pending",dot:AMBER}],
-       work:{kind:"table", label:"PAYMENT RUN", viewLabel:"View run",
-         headline:"Run PR-0238 · 14 payments", sub:"Leaves the AIB current account on Friday 19 Sep",
-         cols:["Supplier","Due","Invoices","Amount"], align:["left","left","right","right"],
-         rows:[["Munster Plumbing Supplies","19 Sep","3","€18,240.00"],
-               ["Tyrrell Insulation","19 Sep","1","€9,110.00"],
-               ["Kelleher Haulage","20 Sep","4","€7,480.00"],
-               ["Cork Electrical Wholesale","19 Sep","2","€6,300.00"],
-               ["10 others","19–24 Sep","11","€7,790.00"]],
-         totals:[["Run total","€48,920.00"],["Account balance after","€61,380.00"],["Held back","€2,410.00"]],
-         thinking:[["Read the ledger","31 invoices due inside seven days"],
-                   ["Held two back","Tyrrell credit note unresolved, Dineen job in dispute"],
-                   ["Checked the balance","Run leaves €61,380, above your €50k floor"],
-                   ["Checked mandates","All 14 have current SEPA mandates on file"]],
-         tools:[["invoices.read","read"],["payments.read","read"],["bank.payment.create","external"]],
-         risk:"Two invoices held back total €2,410. They will age past 60 days if not paid next run."}},
-      {id:"a3", title:"Write-off — INV-10233 €412", subject:"Glanmire Mechanical · raised by Aoife Nolan", age:"2 days", status:"approved",
-       steps:[{who:"Aoife Nolan",state:"raised",dot:GREEN},{who:"Martin Kilbride",state:"approved",dot:GREEN}],
-       work:{kind:"diff", label:"WRITE-OFF", viewLabel:"View write-off",
-         headline:"INV-10233 · Glanmire Mechanical", sub:"Two fields change on approval",
-         diff:[["Status","Past due 94 days","Written off"],["Balance","€412.00","€0.00"]],
-         thinking:[["Checked the age","94 days past due, three chases sent"],
-                   ["Checked the account","Company dissolved 12 August"],
-                   ["Checked the amount","Below your €500 write-off threshold"]],
-         tools:[["invoices.read","read"],["invoices.update","write"]],
-         risk:"None. The counterparty no longer exists."}}
-    ];
-    const bucketOf = (a) => a.status === "approved" ? "Decided"
-      : a.steps.some(s => s.state === "pending" && s.who === "Martin Kilbride") ? "Awaiting you" : "Awaiting others";
-    const APPROVAL_COUNTS = {"Awaiting you":0, "Awaiting others":0, "Decided":0};
-    APPROVALS.filter(a => !st.approved[a.id]).forEach(a => { APPROVAL_COUNTS[bucketOf(a)] += 1; });
-    const approvalView = st.workViews.approvals || "Awaiting you";
-    const pendingApprovals = APPROVAL_COUNTS["Awaiting you"];
-    const approvalRows = APPROVALS.filter(a => !st.approved[a.id] && bucketOf(a) === approvalView).map(a => Object.assign({}, a, {
-      statusStyle: "padding:3px 10px;border-radius:var(--r-sm,9px);font-size:11px;"
-        + (a.status === "approved" ? "background:var(--ok-soft);color:" + GREEN : "background:var(--warn-soft);color:" + AMBER),
-      pending: a.status !== "approved",
-      viewLabel: a.work.viewLabel,
-      openWork: () => this.setState({workDoc:a.id, workDocTab:"work"}),
-      approve: () => this.setState(prev => ({approved: Object.assign({}, prev.approved, {[a.id]:true})}))
-    }));
-    const WORK_COUNTS = {
-      tasks: st.addedTasks.concat(WORK_TASKS).filter(t => !(st.done[t.id] !== undefined ? st.done[t.id] : t.done)).length,
-      approvals: APPROVALS.filter(a => !st.approved[a.id] && bucketOf(a) === "Awaiting you").length,
-      canvas: "",
-      signatures: st.signWaiting || "",
-      schedules: ""
-    };
-    const approvals = APPROVALS.filter(a => !st.approved[a.id] && bucketOf(a) === st.approvalFilter).map(a => Object.assign({}, a, {
-      pending: a.status !== "approved",
-      statusBg: a.status === "approved" ? "var(--ok-soft)" : "var(--warn-soft)",
-      statusColor: a.status === "approved" ? GREEN : AMBER,
-      viewLabel: a.work.viewLabel,
-      openWork: () => this.setState({workDoc:a.id, workDocTab:"work"}),
-      approve: () => this.setState({approved:Object.assign({}, st.approved, {[a.id]:true})})
-    }));
-
-    /* An approval is a decision about a piece of work, so the work itself has
-       to be readable before the yes. The payload shape differs per request —
-       a document, a table, a field-level change — and the viewer renders
-       whichever one the approval carries, alongside the reasoning and the
-       tools that will fire. */
-    const wDoc = APPROVALS.find(a => a.id === st.workDoc);
-    const effectTint = (fx) => fx === "read" ? FAINT : fx === "write" ? AMBER : RED;
-    const workViewer = !wDoc ? {open:false} : (() => {
-      const w = wDoc.work, tab = st.workDocTab || "work";
-      const tabDef = [["work","The work"],["thinking","Thinking"],["trail","Trail"]];
-      const lastTotal = (w.totals || [])[(w.totals || []).length - 1];
-      const changed = (w.diff || []).filter(d => d[1] !== d[2]);
-      /* The summary strip answers the question the kind of work actually
-         raises: a purchase order is about lines and money, a limit change is
-         about before and after, a document is about scope. */
-      let facts = [];
-      let kindIcon = "M6 3.5h9l3.5 3.5v13.5H6Z M15 3.5V7h3.5";
-      if (w.kind === "table"){
-        facts = [["Lines", String((w.rows || []).length)],
-                 ["Value", lastTotal ? lastTotal[1] : "—"],
-                 ["Terms", (w.sub || "").split(" · ").slice(-1)[0] || "—"]];
-        kindIcon = "M4 6.5h16 M4 12h16 M4 17.5h16 M9 4v16";
-      } else if (w.kind === "diff"){
-        facts = [["Fields changing", String(changed.length)]]
-          .concat(changed.slice(0, 2).map(d => [d[0], d[1] + " → " + d[2]]));
-        kindIcon = "M4 8h9l-2.5-2.5 M20 16h-9l2.5 2.5";
-      } else if (w.kind === "doc"){
-        facts = [["Sections", String((w.doc || []).length)],
-                 ["Value", lastTotal ? lastTotal[1] : (wDoc.title.match(/€[\d,\.]+/) || ["—"])[0]],
-                 ["Prepared by", (wDoc.subject || "").indexOf("Helios") > -1 ? "Agent draft" : "Team"]];
-        kindIcon = "M6 3.5h9l3.5 3.5v13.5H6Z M15 3.5V7h3.5 M9 12h6 M9 16h4";
-      }
-      const effects = (w.tools || []).filter(t => t[1] !== "read");
-      return {
-        open:true, id:wDoc.id, title:wDoc.title, subject:wDoc.subject, label:w.label,
-        headline:w.headline,
-        kindIcon,
-        facts: facts.map(f => ({label:f[0], value:f[1]})),
-        hasFacts: facts.length > 0,
-        effectCount: effects.length ? String(effects.length) + " effect" + (effects.length === 1 ? "" : "s") + " on approval" : "No effects",
-        effectStyle: "display:flex;align-items:center;gap:7px;height:26px;padding:0 11px;border-radius:var(--r-sm,9px);font-size:11px;"
-          + (effects.length ? "background:var(--warn-soft);color:" + AMBER : "background:var(--ok-soft);color:" + GREEN),
-        /* Decided approvals describe what happened, not what will. */
-        sub: (wDoc.status === "approved" || st.approved[wDoc.id])
-          ? w.sub.replace(" change on approval", " changed on approval").replace("On approval", "Applied")
-          : w.sub,
-        risk:w.risk, age:wDoc.age,
-        pending: wDoc.status !== "approved" && !st.approved[wDoc.id],
-        decided: wDoc.status === "approved" || st.approved[wDoc.id] === true,
-        close: () => this.setState({workDoc:null}),
-        approve: () => this.setState(prev => ({approved: Object.assign({}, prev.approved, {[wDoc.id]:true}), workDoc:null})),
-        tabs: tabDef.map(t => ({
-          label:t[1],
-          style: "height:28px;padding:0 13px;border:0;border-radius:var(--r-ctl,9px);font-size:12.5px;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease);"
-            + (tab === t[0] ? "background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none)" : "background:none;color:var(--dim)"),
-          pick: () => this.setState({workDocTab:t[0]})
-        })),
-        onWork: tab === "work", onThinking: tab === "thinking", onTrail: tab === "trail",
-        isDoc: w.kind === "doc", isTable: w.kind === "table", isDiff: w.kind === "diff",
-        doc: (w.doc || []).map(d => ({heading:d[0], body:d[1]})),
-        cols: (w.cols || []).map((c, i) => ({label:c,
-          style: "padding:9px 12px;font-family:" + MONO + ";font-size:9px;letter-spacing:0.12em;color:var(--faint);text-align:" + (w.align[i] || "left")})),
-        rows: (w.rows || []).map((r, ri) => ({
-          cells: r.map((v, i) => ({v,
-            style: "padding:11px 12px;font-size:12.5px;color:" + (i === 0 ? "var(--ink)" : "var(--body)")
-              + ";text-align:" + (w.align[i] || "left")
-              + (i > 1 ? ";font-family:" + MONO : "")})),
-          style: "border-top:1px solid var(--border)" + (ri % 2 ? ";background:var(--surface-faint)" : "")
-        })),
-        hasTotals: (w.totals || []).length > 0,
-        footer: wDoc.status === "approved" || st.approved[wDoc.id]
-          ? "Decided. The trail is written against your name."
-          : "Nothing has run yet. Approving fires " + (w.tools.filter(t => t[1] !== "read").map(t => t[0]).join(" and ") || "no effects") + ".",
-        totals: (w.totals || []).map((t, i, arr) => ({label:t[0], value:t[1],
-          style: "display:flex;align-items:baseline;gap:10px;padding:8px 2px"
-            + (i === arr.length - 1 ? ";margin-top:4px;padding-top:11px;border-top:1px solid var(--border)" : ""),
-          labelStyle: "flex:1;font-size:12.5px;color:" + (i === arr.length - 1 ? "var(--ink)" : "var(--dim)"),
-          valueStyle: "font-family:" + MONO + ";font-size:" + (i === arr.length - 1 ? "15px" : "12.5px")
-            + ";color:var(--ink)"})),
-        diff: (w.diff || []).map(d => {
-          const same = d[1] === d[2];
-          return {field:d[0], from:d[1], to:d[2], same, changed: !same,
-            rowStyle: "display:flex;align-items:center;gap:12px;padding:11px 13px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm,11px)"
-              + (same ? ";opacity:.6" : ""),
-            fromStyle: "font-family:" + MONO + ";font-size:12.5px;color:var(--faint)"
-              + (same ? "" : ";text-decoration:line-through"),
-            toStyle: "font-family:" + MONO + ";font-size:12.5px;color:" + (same ? "var(--dim)" : "var(--accent)")};
-        }),
-        thinking: (w.thinking || []).map((t, i) => ({n:String(i + 1), step:t[0], detail:t[1]})),
-        tools: (w.tools || []).map(t => ({name:t[0], effect:t[1],
-          style: "display:flex;align-items:center;gap:8px;padding:8px 11px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-sm,9px)",
-          effectStyle: "font-family:" + MONO + ";font-size:9px;letter-spacing:0.1em;color:" + effectTint(t[1])})),
-        steps: wDoc.steps
-      };
-    })();
-
-    const cell = (v, opts) => Object.assign({v, isText:true, isBadge:false, avatar:false, font:"inherit", size:"13px", color:INK, avatarRadius:"50%", initials:"", badgeBg:"", badgeColor:""}, opts || {});
-    const initials = (name) => name.split(" ").map(w => w[0].toUpperCase()).slice(0,2).join("");
-    const statusBadge = (s) => {
-      const map = {active:[GREEN,"var(--ok-soft)"], external:[DIM,"var(--track)"], inactive:[FAINT,"var(--track)"],
-        "on stop":[RED,"var(--bad-soft)"], watch:[AMBER,"var(--warn-soft)"], "lease review":[AMBER,"var(--warn-soft)"]};
-      const c = map[s] || [DIM,"var(--track)"];
-      return cell(s, {isBadge:true, isText:false, badgeColor:c[0], badgeBg:c[1]});
-    };
-
-
-
-
-
-    // Deltas are tinted against the card they sit on: the lime tile has dark ink,
-    // so the dark-card GREEN/AMBER/RED tokens are illegible on it.
-    const delta = (dir, cardBg) => {
-      const onLight = cardBg === LIME;
-      if (onLight) return dir === "down" ? "var(--bad-on-accent)" : "var(--on-accent-2)";
-      return dir === "up" ? GREEN : dir === "down" ? RED : AMBER;
-    };
-    const bars = (arr, hot) => arr.map((v,i,a) => ({h: Math.max(3, Math.round(v*28))+"px", bg: i === a.length-1 ? hot : "var(--track)"}));
-    const limeBars = (arr) => arr.map((v,i,a) => ({h: Math.max(3, Math.round(v*28))+"px", bg: i === a.length-1 ? "var(--on-accent-strong)" : "var(--on-accent-soft)"}));
-    const rangeLabel = {"7d":"7 days","30d":"30 days","90d":"90 days"}[st.range];
-    const scale = {"7d":0.3,"30d":1,"90d":2.7}[st.range];
-    const money = (n) => "€" + Math.round(n*scale).toLocaleString("en-IE");
-
-    const metricGroups = [
-      {title:"Operations", description:"Universal measures every deployment has.", hasBreakdown:true,
-       metrics:[
-        {label:"Revenue", value:money(412800), change:"+6.2%", changeColor:delta("up", LIME), hint:"vs previous "+rangeLabel,
-         cardBg:LIME, cardBorder:LIME, ink:"var(--on-accent)", bars:limeBars([.4,.55,.44,.62,.5,.7,.6,.78,.68,1])},
-        {label:"Tasks completed", value:String(Math.round(126*scale)), change:"+4", changeColor:delta("up"), hint:"7 overdue",
-         cardBg:"var(--surface)", cardBorder:"var(--track)", ink:INK, bars:bars([.5,.6,.44,.7,.55,.75,.62,.8,.7,.9], LIME)},
-        {label:"Overdue tasks", value:String(Math.max(1, Math.round(11*Math.min(scale,1.4)))), change:"+3", changeColor:delta("down"), hint:"worse than before",
-         cardBg:"var(--surface)", cardBorder:"var(--bad-soft)", ink:INK, bars:bars([.3,.36,.3,.44,.4,.5,.46,.6,.7,.85], RED)},
-        {label:"Approvals waiting", value:String(approvals.filter(a => a.pending).length), change:"−1", changeColor:delta("up"), hint:"oldest 18m",
-         cardBg:"var(--surface)", cardBorder:"var(--track)", ink:INK, bars:bars([.4,.5,.44,.6,.5,.55,.48,.6,.5,.45], AMBER)}
-       ],
-       breakdown:[
-        {key:"Head office", value:money(214600), pct:"72%", color:LIME},
-        {key:"Ballincollig depot", value:money(156800), pct:"53%", color:"var(--track)"},
-        {key:"Mallow yard", value:money(41400), pct:"18%", color:"var(--track)"}
-       ]},
-      {title:"site-visits", description:"Contributed by an installed module.", hasBreakdown:false,
-       metrics:[
-        {label:"Visits completed", value:String(Math.round(38*scale)), change:"+11%", changeColor:delta("up"), hint:"vs previous "+rangeLabel,
-         cardBg:"var(--surface)", cardBorder:"var(--track)", ink:INK, bars:bars([.4,.5,.6,.5,.66,.6,.72,.66,.8,.9], LIME)},
-        {label:"Unassigned", value:"1", change:"—", changeColor:delta("flat"), hint:"Thursday 09:00",
-         cardBg:"var(--surface)", cardBorder:"var(--warn-soft)", ink:INK, bars:bars([.2,.3,.2,.4,.3,.25,.2,.3,.25,.4], AMBER)},
-        {label:"Average duration", value:"1h 48m", change:"−6m", changeColor:delta("up"), hint:"across completed visits",
-         cardBg:"var(--surface)", cardBorder:"var(--track)", ink:INK, bars:bars([.6,.55,.6,.5,.55,.48,.5,.46,.44,.4], LIME)},
-        {label:"Cancelled", value:String(Math.round(3*scale)), change:"+1", changeColor:delta("flat"), hint:"client-side",
-         cardBg:"var(--surface)", cardBorder:"var(--track)", ink:INK, bars:bars([.2,.24,.2,.3,.26,.34,.3,.4,.36,.5], AMBER)}
-       ], breakdown:[]}
-    ];
-
-    const runBar = (state) => ({ok:"var(--accent)", partial:"var(--warn)", failed:"var(--bad)", idle:"var(--track)"})[state];
-    const runs = (pattern) => pattern.map(p => ({bg:runBar(p), label:p}));
-    const automations = [
-      {name:"Overdue invoice reminder", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
-       trigger:"schedule · daily 08:00", actions:[{label:"notify.email", border:"var(--track)", color:BODY},{label:"tasks.create", border:"var(--track)", color:BODY}],
-       lastRun:"Today 08:00", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
-       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])},
-      {name:"Approval routing over €10k", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
-       trigger:"event · core.approval.created", actions:[{label:"approvals.route", border:"var(--track)", color:BODY},{label:"notify.inbox", border:"var(--track)", color:BODY}],
-       lastRun:"Today 08:54", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
-       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])},
-      {name:"Unassigned visit escalation", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
-       trigger:"event · site-visits.visit.created", actions:[{label:"notify.inbox", border:"var(--track)", color:BODY}],
-       lastRun:"Today 07:00", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"11 ok",
-       runs:runs(["idle","idle","ok","ok","ok","ok","ok","ok","idle","ok","ok","ok","ok","ok"])},
-      {name:"Xero invoice sync", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
-       trigger:"schedule · hourly", actions:[{label:"xero.post", border:"var(--track)", color:BODY}],
-       lastRun:"Today 06:56", result:"148 posted", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
-       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])}
-    ];
-
-    const health = [
-      {label:"Events waiting", value:"12", hint:"oldest 4 minutes ago", color:INK, border:"var(--track)"},
-      {label:"Being processed", value:"3", hint:"claimed by a worker", color:INK, border:"var(--track)"},
-      {label:"Delivered today", value:"1,284", hint:"every event reached its subscriber", color:INK, border:"var(--track)"},
-      {label:"Median delivery", value:"0.4s", hint:"across 2 subscribers", color:INK, border:"var(--track)"}
-    ];
-    /* Runs that did not finish clean. The demo has none: every routine is healthy. */
-    const failures = [];
-    const calls = [
-      {tool:"xero.invoices.post", status:"ok", ms:"1,204 ms", at:"02:14", tagBg:"var(--ok-soft)", tagColor:GREEN},
-      {tool:"whatsapp.messages.send", status:"ok", ms:"412 ms", at:"07:02", tagBg:"var(--ok-soft)", tagColor:GREEN},
-      {tool:"resend.email.send", status:"ok", ms:"286 ms", at:"08:00", tagBg:"var(--ok-soft)", tagColor:GREEN},
-      {tool:"resend.email.send", status:"ok", ms:"94 ms", at:"08:00", tagBg:"var(--ok-soft)", tagColor:GREEN},
-      {tool:"anthropic.messages", status:"ok", ms:"2,940 ms", at:"09:11", tagBg:"var(--ok-soft)", tagColor:GREEN}
-    ];
-
-    const modules = [
-      {label:"Pulse Core", id:"core", version:"0.1.0", state:"always installed", bg:"var(--surface)", border:"var(--track)",
-       stateBg:"var(--track)", stateColor:BODY,
-       description:"People, organisations, locations, teams and the relationships between them — registered through the same contract a module uses.",
-       contributions:[{n:"31",k:"routes"},{n:"10",k:"nav items"},{n:"21",k:"events"},{n:"7",k:"predicates"},{n:"64",k:"permissions"}]},
-      {label:"Site visits", id:"site-visits", version:"1.0.0", state:"installed", bg:"var(--accent-faint)", border:"var(--accent-line)",
-       stateBg:"var(--accent-soft)", stateColor:LIME,
-       description:"The fixture that proves the architecture holds: an entity with a real table, a predicate, two Helios tools, a metric, an event, a trigger, a page and a nav item. Not one line of core changes to install it.",
-       contributions:[{n:"1",k:"entity"},{n:"2",k:"helios tools"},{n:"4",k:"metrics"},{n:"1",k:"predicate"},{n:"1",k:"trigger"}]},
-      {label:"UI showcase", id:"ui-showcase", version:"0.1.0", state:"installed", bg:"var(--surface)", border:"var(--track)",
-       stateBg:"var(--accent-soft)", stateColor:LIME,
-       description:"Component sheet, directory and record fixtures used to review the primitives before they reach a client build.",
-       contributions:[{n:"3",k:"pages"},{n:"1",k:"widget"},{n:"0",k:"tables"}]},
-      {label:"Wholesale", id:"wholesale", version:"—", state:"available", bg:"var(--surface-faint)", border:"var(--track)",
-       stateBg:"var(--track)", stateColor:FAINT,
-       description:"Orders, price lists, stock and purchase orders. One line in this client's config would add its pages, permissions, events and Helios tools.",
-       contributions:[{n:"6",k:"entities"},{n:"9",k:"helios tools"},{n:"12",k:"events"}]}
-    ];
-
-
-    const FEATURES = [["approvals","Approvals"],["automations","Automations"],["insights","Insights"],["customEntities","Custom entities"],["whatsapp","WhatsApp channel"],["composio","Composio actions"]];
-    const features = FEATURES.map(f => {
-      const on = st.flags[f[0]];
-
-    return {label:f[1], trackBg: on ? "var(--accent)" : "var(--track)", knobLeft: on ? "19px" : "3px",
-        knobBg: on ? "var(--on-accent)" : "var(--dim)",
-        toggle: () => this.setState({flags:Object.assign({}, st.flags, {[f[0]]:!on})})};
-    });
+    const WORK_COUNTS = {tasks: openTaskList.length, canvas:"", signatures: st.signWaiting || "", schedules:""};
 
     const q = st.query.trim();
     const ql = q.toLowerCase();
@@ -2860,38 +1686,44 @@ export default class PulseLogic extends DCLogic {
       recent: "M12 7v5l3.4 2 M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9"
     };
     const recents = st.palRecent || [];
-    const themeAction = st.theme === "dark" ? "Switch to light appearance" : "Switch to dark appearance";
+    const themeAction = st.theme !== "light" ? "Switch to light appearance" : "Switch to dark appearance";
+    // Closes the palette, then does the thing.
+    const shut = (run) => () => { clearInterval(this._t); this.setState({paletteOpen:false, query:"", palSel:0}); run(); };
+    const jobsByUrgency = liveJobs(data).slice().sort(byUrgency(data));
+    const jobTitle = (j) => j.id + " " + customerOf(data, j).name;
     const SEARCH = [
       recents.length ? {group:"Recent", scope:"All", items:recents.slice(0, 3).map(r => ({title:r, meta:"Recent search", hint:"AGAIN", glyph:"recent",
-        go: () => this.setState({query:r, palSel:0})}))} : null,
+        go: () => this.setState({paletteOpen:true, query:r, palSel:0})}))} : null,
       {group:"Actions", scope:"Actions", items:[
+        {title:"Record an enquiry", meta:"Customer Desk", hint:"ACTION", glyph:"action", go: () => setUi({enquiryForm:true})},
+        {title:"Review approvals waiting on you", meta:plural(waiting.length, "decision") + " waiting", hint:"ACTION", glyph:"action", go: () => this.go("Approvals")},
+        {title:"Schedule a measure-up", meta:"Scheduling", hint:"ACTION", glyph:"action", go: () => goModule("schedule")},
         {title:"Start a new Helios conversation", meta:"Clears the current thread", hint:"ACTION", glyph:"action",
-          go: () => { clearInterval(this._t); this.setState({page:"Home", thread:[], typed:0, draft:""}); }},
-        {title:"Review approvals waiting on you", meta:"Work · approvals", hint:"ACTION", glyph:"action",
-          go: () => this.setState({page:"Work", queue:"mine"})},
+          go: () => this.setState({page:"Home", thread:[], typed:0, draft:""})},
         {title:themeAction, meta:"Appearance", hint:"ACTION", glyph:"action",
           go: () => this.setState(p => p.theme === "light" ? {theme: p.darkTheme || this.props.theme || "harbour"} : {theme:"light", darkTheme:p.theme})},
-        {title:"Open system health", meta:"Admin · modules and jobs", hint:"ACTION", glyph:"action",
-          go: () => this.setState({page:"Settings"})}
+        {title:"Reset demo records", meta:"Settings, asks you to confirm", hint:"ACTION", glyph:"action", go: () => this.go("Settings", {adminOpen:"datamgmt", adminGroup:null})}
       ]},
-      {group:"Agents", scope:"Agents", items:st.agents.slice(0, 4).map(a => ({title:a.name, meta:a.role, hint:a.group ? "GROUP" : "AGENT", glyph:"agent",
-        go: () => this.setState({page:"Agents", agentId:a.id})}))},
-      {group:"Work", scope:"Work", items:TASKS.slice(0, 4).map(t => ({title:t.title, meta:t.subject + " · due " + t.due, hint:"TASK", glyph:"task",
-        go: () => this.setState({page:"Work", queue:"mine"})}))},
-      {group:"Records", scope:"Records", items:PEOPLE.slice(0, 3).map(p => ({title:p[0], meta:p[1] + " · " + p[3], hint:"PERSON", glyph:"person",
-        go: () => this.setState({page:"Records", record:"person"})}))
-        .concat(ORGS.slice(0, 3).map(o => ({title:o[0], meta:o[1] + " · " + o[2] + " outstanding", hint:"ORG", glyph:"org",
-        go: () => this.setState({page:"Records", record:"org"})})))},
-      {group:"Pages", scope:"Pages", items:ASPECT_DEFS.slice(0, 3).map(a => ({title:a.label, meta:a.description, hint:"AREA", glyph:"page",
-        go: () => this.goPage("Dashboard", {aspect:a.id})}))
-        .concat([{title:"Roles and grants", meta:"Who can see and do what", hint:"CONFIG", glyph:"page",
-        go: () => this.setState({page:"Settings"})}])}
+      {group:"Jobs", scope:"Jobs", items:jobsByUrgency.map(j => ({title:jobTitle(j), meta:STAGE_LABEL[j.stage] + " · " + j.title, hint:"JOB", glyph:"task",
+        go: () => openJob(j.id)}))},
+      {group:"Customers", scope:"Customers", items:data.customers.map(c => ({title:c.name, meta:c.type + " · " + c.contact + " · " + c.phone, hint:"CUSTOMER", glyph:"person",
+        go: () => openCustomer(c.id)}))},
+      {group:"Agents", scope:"Agents", items:st.agents.map(a => ({title:a.name, meta:a.role, hint:"AGENT", glyph:"agent",
+        go: () => this.go("Agents", {agentId:a.id})}))},
+      {group:"Tasks", scope:"Tasks", items:openTaskList.map(t => ({title:t.title, meta:PERSON[t.ownerId].name + (t.jobId ? " · " + t.jobId : ""), hint:"TASK", glyph:"task",
+        go: () => t.jobId ? openJob(t.jobId) : this.go("Work", {workSection:"tasks"})}))},
+      {group:"Pages", scope:"Pages", items:OPS_AREAS.map(a => ({title:a.label, meta:"Dashboard", hint:"PAGE", glyph:"page", go: () => goModule(a.id)}))
+        .concat([
+          {title:"Customers", meta:"Records", hint:"PAGE", glyph:"page", go: () => this.go("Records", {recSection:"contacts"})},
+          {title:"Integrations", meta:"Settings", hint:"PAGE", glyph:"page", go: () => this.go("Settings", {adminOpen:"integrations", adminGroup:null})},
+          {title:"People and access", meta:"Settings", hint:"PAGE", glyph:"page", go: () => this.go("Settings", {adminOpen:"people", adminGroup:null})}
+        ])}
     ].filter(Boolean);
 
     const match = g => g.items.filter(i => !ql || (i.title + " " + i.meta).toLowerCase().includes(ql));
     const scopeCounts = {All:0};
     SEARCH.forEach(g => { const n = match(g).length; scopeCounts.All += n; if (g.scope !== "All") scopeCounts[g.scope] = (scopeCounts[g.scope] || 0) + n; });
-    const palScopes = ["All","Actions","Agents","Work","Records","Pages"].map(name => {
+    const palScopes = ["All","Actions","Jobs","Customers","Agents","Tasks","Pages"].map(name => {
       const on = scope === name;
       return {label:name, count:scopeCounts[name] || 0,
         style:"flex:none;display:flex;align-items:center;gap:6px;height:26px;padding:0 11px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12px;transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease);"
@@ -2941,82 +1773,73 @@ export default class PulseLogic extends DCLogic {
     /* launcher rows extend the same flat index; see below */
     if (base === 1) flat[0] = () => this.ask(q);
 
-    /* ---- launcher (no query): page kit, frequents, recents, jump-to ---- */
-    const jump = (p, extra) => () => {
-      this.setState(Object.assign({page:p, paletteOpen:false, query:"", palSel:0}, extra || {}));
-      if (p === "Dashboard") this.startKpiCount();
-    };
+    /* ---- launcher (no query): page kit, live counts, recents, jump-to ---- */
+    const jump = (p, extra) => shut(() => this.go(p, extra));
+    const mod = (id, focus) => shut(() => goModule(id, focus));
     const KITS = {
       Home: [
-        {title:"Ask what changed today", meta:"Helios · briefing", icon:ICONS.helios, go: () => { clearInterval(this._t); this.setState({paletteOpen:false, query:"", page:"Home"}); this.ask("What changed today?"); }},
-        {title:"Read this morning's brief", meta:"Brief · " + (briefOpen ? briefOpen + " need you" : "all clear"), icon:ICONS.brief, go: jump("Brief")},
-        {title:"Listen to the brief", meta:"Brief · read aloud", icon:ICONS.brief, go: jump("Brief", {briefingAutoplay:true})},
-        {title:"Action inbox", meta:openKeys.length + " waiting on you", icon:ICONS.inbox, go: jump("Home", {open:null})},
-        {title:"Edit widgets", meta:"Rearrange the right rail", icon:ICONS.dash, go: jump("Home", {widgetEdit:true})},
-        {title:"My work", meta:"Tasks due today", icon:ICONS.work, go: jump("Work", {queue:"mine"})}
+        {title:"What needs attention today", meta:"Ask Helios", icon:ICONS.helios, go: shut(() => this.ask("What needs attention today?"))},
+        {title:"Read this morning's brief", meta:briefOpen ? briefOpen + " need you" : "All clear", icon:ICONS.brief, go: jump("Brief")},
+        {title:"Listen to the brief", meta:"Read aloud", icon:ICONS.brief, go: jump("Brief", {briefingAutoplay:true})},
+        {title:"Record an enquiry", meta:"Customer Desk", icon:ICONS.inbox, go: shut(() => setUi({enquiryForm:true}))},
+        {title:"Operational diary", meta:plural(dayAppts(data, TODAY).length, "visit") + " today", icon:ICONS.visits, go: mod("schedule")},
+        {title:"Edit widgets", meta:"Rearrange the right rail", icon:ICONS.dash, go: jump("Home", {widgetEdit:true})}
       ],
       Work: [
+        {title:"Tasks", meta:openTaskList.length + " open", icon:ICONS.work, go: jump("Work", {workSection:"tasks"})},
         {title:"Canvas", meta:"Pages, sheets and files", icon:ICONS.files, go: jump("Work", {workSection:"canvas"})},
-        {title:"Signatures", meta:"Send a PDF for signing", icon:ICONS.approvals, go: jump("Work", {workSection:"signatures"})},
-        {title:"Overdue queue", meta:"Past the due time", icon:ICONS.work, go: jump("Work", {queue:"overdue"})},
+        {title:"Signatures", meta:"Prepare a document for signing", icon:ICONS.approvals, go: jump("Work", {workSection:"signatures"})},
         {title:"Calendar", meta:"This week, with agent routines", icon:ICONS.visits, go: jump("Work", {workSection:"schedules"})}
       ],
       Records: [
-        {title:"File tree", meta:"Browse indexed documents", icon:ICONS.files, go: jump("Records", {recSection:"files"})},
-        {title:"Contacts", meta:"People and organisations", icon:ICONS.people, go: jump("Records", {recSection:"contacts"})},
+        {title:"File tree", meta:"Browse demo documents", icon:ICONS.files, go: jump("Records", {recSection:"files"})},
+        {title:"Customers", meta:plural(data.customers.length, "customer"), icon:ICONS.people, go: jump("Records", {recSection:"contacts"})},
         {title:"Ontology graph", meta:"How records relate", icon:ICONS.navRecords, go: jump("Records", {recSection:"ontology"})},
-        {title:"New record", meta:"From a template", icon:ICONS.modules, go: () => this.setState({paletteOpen:false, query:"", page:"Records", newRecOpen:true, newRecName:"", newRecTemplate:"Field sheet"})}
+        {title:"New record", meta:"From a template", icon:ICONS.modules, go: shut(() => this.setState({page:"Records", newRecOpen:true, newRecName:"", newRecTemplate:"Field sheet"}))}
       ],
       Dashboard: [
-        {title:"Sales", meta:"Pipeline and quotes", icon:ICONS.insights, go: jump("Dashboard", {aspect:"sales"})},
-        {title:"Cash", meta:"Owed, overdue, collected", icon:ICONS.navDash, go: jump("Dashboard", {aspect:"cash"})},
-        {title:"Last 7 days", meta:"Shorten the range", icon:ICONS.autos, go: jump("Dashboard", {range:"7d"})},
-        {title:"Edit metrics", meta:"Pick the five on top", icon:ICONS.dash, go: jump("Dashboard", {kpiEdit:true})}
+        {title:"Control Centre", meta:"Stages and blockers", icon:ICONS.navDash, go: mod("control")},
+        {title:"Scheduling", meta:"The operational diary", icon:ICONS.visits, go: mod("schedule")},
+        {title:"Quotes and payments", meta:"Drafts, deposits and balances", icon:ICONS.insights, go: mod("quotes")},
+        {title:"Performance", meta:"Turnaround and conversion", icon:ICONS.autos, go: mod("performance")}
       ],
       Agents: [
-        {title:"Approvals awaiting you", meta:"Agents · approvals", icon:ICONS.approvals, go: jump("Agents", {agentsTab:"approvals"})},
-        {title:"Month-end close", meta:"Group of three agents", icon:ICONS.agents, go: jump("Agents", {agentId:"monthend", agentsTab:"agents"})},
-        {title:"Credit Control", meta:"Watches payment behaviour", icon:ICONS.agents, go: jump("Agents", {agentId:"credit", agentsTab:"agents"})},
-        {title:"Build an agent", meta:"Start from a blank brief", icon:ICONS.modules, go: () => this.setState({paletteOpen:false, query:"", page:"Agents", builderOpen:true, builderMode:"new"})},
-        {title:"Tools and grants", meta:"What agents may do", icon:ICONS.navAdmin, go: jump("Settings")}
-      ],
-      Activity: [
-        {title:"Needs attention", meta:"Decisions waiting on you", icon:ICONS.health, go: jump("Activity", {actKpi:"attention"})},
-        {title:"Agent events", meta:"Only what Helios did", icon:ICONS.agents, go: jump("Activity", {actKpi:"ai"})},
-        {title:"People events", meta:"Only what the team did", icon:ICONS.people, go: jump("Activity", {actKpi:"people"})},
-        {title:"Everything", meta:"Full audit trail", icon:ICONS.navActivity, go: jump("Activity", {actKpi:"all"})}
+        {title:"Approvals awaiting you", meta:plural(waiting.length, "decision"), icon:ICONS.approvals, go: jump("Approvals")},
+        {title:"Dispatch Agent", meta:"Proposes the day, never sends it", icon:ICONS.agents, go: jump("Agents", {agentId:"dispatch"})},
+        {title:"Quotation Agent", meta:"Drafts quotations for review", icon:ICONS.agents, go: jump("Agents", {agentId:"quotation"})},
+        {title:"Build an agent", meta:"Start from a blank brief", icon:ICONS.modules, go: shut(() => this.setState({page:"Agents", agentsTab:"agents", builderOpen:true, builderMode:"new"}))},
+        {title:"People and access", meta:"Who can see and do what", icon:ICONS.navAdmin, go: jump("Settings", {adminOpen:"people", adminGroup:null})}
       ],
       Settings: [
-        {title:"Roles and grants", meta:"Who can see and do what", icon:ICONS.navAdmin, go: jump("Settings")},
-        {title:"Installed modules", meta:"What this client runs", icon:ICONS.modules, go: jump("Settings")},
-        {title:"System health", meta:"Jobs, queues, sync", icon:ICONS.health, go: jump("Settings")},
-        {title:"Automations", meta:"Triggers and runs", icon:ICONS.autos, go: jump("Settings")}
+        {title:"People and access", meta:"Roles and grants", icon:ICONS.navAdmin, go: jump("Settings", {adminOpen:"people", adminGroup:null})},
+        {title:"Integrations", meta:"Simulated and proposed", icon:ICONS.modules, go: jump("Settings", {adminOpen:"integrations", adminGroup:null})},
+        {title:"VAT rate", meta:"Used on new quotations", icon:ICONS.insights, go: jump("Settings", {adminOpen:"vat", adminGroup:null})},
+        {title:"Demo data", meta:"Reset the demo records", icon:ICONS.health, go: jump("Settings", {adminOpen:"datamgmt", adminGroup:null})}
       ]
     };
     const palPageRaw = KITS[page] || [
-      {title:"Ask Helios about this page", meta:"It sees what you see", icon:ICONS.helios, go: () => { this.setState({paletteOpen:false, query:"", page:"Home"}); this.ask("What should I know about " + page + "?"); }},
-      {title:"Action inbox", meta:openKeys.length + " waiting on you", icon:ICONS.inbox, go: jump("Home")},
-      {title:"My work", meta:"Tasks due today", icon:ICONS.work, go: jump("Work", {queue:"mine"})},
-      {title:"Records", meta:"Every record you can see", icon:ICONS.navRecords, go: jump("Records")}
+      {title:"Ask Helios", meta:"What needs attention today", icon:ICONS.helios, go: shut(() => this.ask("What needs attention today?"))},
+      {title:"Approvals", meta:plural(waiting.length, "decision") + " waiting", icon:ICONS.inbox, go: jump("Approvals")},
+      {title:"Tasks", meta:openTaskList.length + " open", icon:ICONS.work, go: jump("Work", {workSection:"tasks"})},
+      {title:"Records", meta:"Customers, files and data", icon:ICONS.navRecords, go: jump("Records")}
     ];
     const FREQ = [
-      {title:"Action inbox", count:"31×", icon:ICONS.inbox, go: jump("Home")},
-      {title:"Approvals", count:"24×", icon:ICONS.approvals, go: jump("Agents", {agentsTab:"approvals"})},
-      {title:"Overdue invoices", count:"18×", icon:ICONS.insights, go: jump("Dashboard", {aspect:"cash"})},
-      {title:"Dunne & Sons Ltd", count:"12×", icon:ICONS.orgs, go: jump("Records", {recSection:"contacts", record:"org"})},
-      {title:"Month-end close", count:"9×", icon:ICONS.agents, go: jump("Agents", {agentId:"monthend"})},
-      {title:"Site visits", count:"7×", icon:ICONS.visits, go: jump("Work", {workSection:"schedules"})}
+      {title:"Approvals", count:String(waiting.length), icon:ICONS.approvals, go: jump("Approvals")},
+      {title:"Enquiries to answer", count:String(openEnquiries.length), icon:ICONS.inbox, go: mod("desk")},
+      {title:"Visits today", count:String(dayAppts(data, TODAY).length), icon:ICONS.visits, go: mod("schedule")},
+      {title:"Open tasks", count:String(openTaskList.length), icon:ICONS.work, go: jump("Work", {workSection:"tasks"})},
+      {title:"Live jobs", count:String(jobsByUrgency.length), icon:ICONS.navDash, go: mod("jobs")}
     ];
     const JUMPS = [
       {title:"Home", icon:ICONS.navHome, go: jump("Home")},
       {title:"Work", icon:ICONS.navWork, go: jump("Work")},
       {title:"Records", icon:ICONS.navRecords, go: jump("Records")},
-      {title:"Dashboard", icon:ICONS.navDash, go: jump("Dashboard")},
+      {title:"Overview", icon:ICONS.navDash, go: jump("Dashboard", {aspect:"overview"})},
       {title:"Agents", icon:ICONS.navAgents, go: jump("Agents")},
       {title:"Activity", icon:ICONS.navActivity, go: jump("Activity")},
       {title:"Settings", icon:ICONS.navAdmin, go: jump("Settings")}
     ];
-    const RECENT_WHEN = ["2 min", "18 min", "1 h", "yesterday"];
+    const RECENT_WHEN = ["recent", "recent", "recent", "recent"];
     const recentRaw = (st.palRecent || []).slice(0, 4);
 
     const homeCount = q ? 0 : palPageRaw.length + FREQ.length + recentRaw.length + JUMPS.length;
@@ -3085,7 +1908,7 @@ export default class PulseLogic extends DCLogic {
                 go: () => this.go("Agents", {agentsTab:"org"})}]
             : null;
       const count = n.page === "Brief" ? (briefOpen ? String(briefOpen) : "")
-        : n.page === "Approvals" ? (WORK_COUNTS.approvals ? String(WORK_COUNTS.approvals) : "") : "";
+        : n.page === "Approvals" ? (approvals(getState().data).length ? String(approvals(getState().data).length) : "") : "";
       // The Overview row is the Dashboard page on its overview; the other dashboards get their own rows below.
       const onBoard = n.page !== "Dashboard" || st.aspect === "overview";
       return {key:n.page, label:n.label, d: ICONS[n.icon] || ICONS.dash, count, live: !!n.live,
@@ -3099,7 +1922,11 @@ export default class PulseLogic extends DCLogic {
       count:"", live:false, active: page === "Dashboard" && st.aspect === id, within:false, children:null, add:null,
       go: () => this.go("Dashboard", {aspect:id})});
     const boards = [railItem(NAV.board)]
-      .concat(ASPECT_DEFS.map(a => boardItem(a.id, a.label, a.color)))
+      .concat(OPS_AREAS.map(a => {
+        const item = boardItem(a.id, a.label, a.color);
+        if (a.id === "desk") { const n = getState().data.enquiries.filter(e => e.status === "new" || e.status === "callback").length; item.count = n ? String(n) : ""; }
+        return item;
+      }))
       .concat(st.extraFilters.map(name => boardItem(name, name, "var(--accent)")));
     const workItems = NAV.work.map(railItem);
     const side = {
@@ -3127,88 +1954,21 @@ export default class PulseLogic extends DCLogic {
       : page === "Settings" ? ["Workspace", "Settings"]
       : null;
 
-    const DIRS_ORDER = ["People","Organisations","Teams","Locations","Site visits"];
-    const ADMIN_ORDER = ["Automations","System health","Installed modules"];
-    let contextNav, contextHint, searchHint;
-    if (page === "Settings"){
-      // "All" keeps one option lit, so the control always reads as a slider.
-      contextNav = [seg("All", !st.adminGroup, () => this.setState({adminGroup:null}), String(ADMIN_CARDS.length))].concat(ADMIN_GROUPS.map(grp => seg(
+    // Only Settings still carries tabs in the top bar; everywhere else they live in the rail.
+    // "All" keeps one option lit, so the control always reads as a slider.
+    const contextNav = page !== "Settings" ? [] : [seg("All", !st.adminGroup, () => this.setState({adminGroup:null}), String(ADMIN_CARDS.length))]
+      .concat(ADMIN_GROUPS.map(grp => seg(
         grp[0].charAt(0) + grp[0].slice(1).toLowerCase(),
         st.adminGroup === grp[0],
         () => this.setState({adminGroup: st.adminGroup === grp[0] ? null : grp[0]}),
         String(ADMIN_CARDS.filter(c => c.group === grp[0]).length))));
-      contextHint = "ADMIN · 13 AREAS";
-      searchHint = "Search settings";
-    } else if (page === "Activity"){
-      contextNav = [["all","Everything"],["people","People"],["ai","Agents"],["attention",(st.w - (st.railOpen ? 252 : 68)) < 1000 ? "Attention" : "Needs attention"]]
-        .map(k => seg(k[1], st.actKpi === k[0], () => this.setState({actKpi:k[0]})));
-      contextHint = st.actPaused ? "LIVE VIEW PAUSED" : "LIVE · EVENT LOG";
-      searchHint = "Search the audit trail";
-    } else if (page === "Records"){
-      contextNav = [];
-      contextHint = "RECORDS · " + recSec.label.toUpperCase();
-      searchHint = recSec.id === "ontology" ? "Search the ontology" : "Search " + recSec.label.toLowerCase();
-    } else if (page === "Work"){
-      contextNav = [];
-      contextHint = "WORK · " + workSec.label.toUpperCase();
-      searchHint = "Search " + workSec.label.toLowerCase();
-    } else if (page === "Home" || page === "Brief" || page === "Dashboard"){
-      contextNav = [];
-      contextHint = page === "Home" ? "HELIOS · " + openKeys.length + " WAITING"
-        : page === "Brief" ? "BRIEF · COMPILED " + BRIEF.compiledAt : "CRM · " + areaLabel.toUpperCase();
-      searchHint = page === "Dashboard" ? "Search metrics" : "Search every record you can see";
-    } else if (page === "Agents"){
-      const onApprovals = st.agentsTab === "approvals";
-      contextNav = [];
-      contextHint = onApprovals ? "AGENTS · APPROVALS" : "";
-      searchHint = onApprovals ? "Search approvals" : "Search agents";
-    } else if (page === "Action inbox"){
-      contextNav = ["All","Approvals","Alerts","Work","Automations"].map(fl =>
-        seg(fl, st.inboxFilter === fl, () => this.setState({inboxFilter:fl, open:null}),
-          fl === "All" ? String(openKeys.length) : String(openKeys.filter(k => ITEMS[k].group === fl).length)));
-      contextHint = "PROVIDERS · CORE + MODULES";
-      searchHint = "Search the inbox";
-    } else if (page === "Work"){
-      contextNav = [["mine","My work"],["team","Team"],["overdue","Overdue"],["upcoming","Next 7 days"],["unassigned","Unassigned"],["all","Everything"]]
-        .map(q => seg(q[1], st.queue === q[0], () => this.setState({queue:q[0]}), String(queueCounts[q[0]])));
-      contextHint = "QUEUES · CORE:TASK:VIEW";
-      searchHint = "Search tasks";
-    } else if (page === "Insights"){
-      contextNav = [["7d","7 days"],["30d","30 days"],["90d","90 days"]].map(r => seg(r[1], st.range === r[0], () => this.setState({range:r[0]})));
-      contextHint = "METRICS FROM THE REGISTRY";
-      searchHint = "Search metrics";
-    } else if (DIRS_ORDER.indexOf(page) > -1){
-      contextNav = DIRS_ORDER.map(d => seg(d, page === d, () => this.go(d)));
-      contextHint = "DIRECTORY · SPINE-BACKED";
-      searchHint = "Search " + page.toLowerCase();
-    } else if (page === "Approvals"){
-      contextNav = ["Awaiting you","Awaiting others","Decided"].map(s =>
-        seg(s, st.approvalFilter === s, () => this.setState({approvalFilter:s}),
-          String(APPROVAL_COUNTS[s])));
-      contextHint = "STEPS · CORE:APPROVAL:DECIDE";
-      searchHint = "Search approvals";
-    } else if (ADMIN_ORDER.indexOf(page) > -1){
-      contextNav = ADMIN_ORDER.map(a => seg(a, page === a, () => this.go(a)));
-      contextHint = "ADMIN · CORE:AUTOMATION:VIEW";
-      searchHint = "Search automations and runs";
-    } else if (page === "Settings"){
-      contextNav = ADMIN_GROUPS.map(g => seg(g.name.charAt(0) + g.name.slice(1).toLowerCase(), false, () => {}));
-      contextHint = "ADMIN · CONFIGURATION";
-      searchHint = "Search settings";
-    } else {
-      contextNav = [seg(page, true, () => {}), seg("Home", false, () => this.go("Home"))];
-      contextHint = "CLIENT CONFIG";
-      searchHint = "Search this page";
-    }
+    const searchHint = page === "Settings" ? "Search settings" : page === "Agents" ? "Search agents" : "Search jobs and customers";
 
-    const mid = st.w >= 1120;
     return {
-      side, crumbs, contextNav, contextHint, searchHint, queueTasks,
+      side, crumbs, contextNav, searchHint,
       isRecords: page === "Records",
       isActivity: page === "Activity",
-      act: actModel,
       admin: adminModel,
-      showRecordsWash: page === "Records" && recSec.id !== "ontology",
       rec: recModel, tree: treeModel, onto: ontoModel, newRec: newRecModel, graph: graphModel,
 
       /* rail */
@@ -3221,9 +1981,6 @@ export default class PulseLogic extends DCLogic {
       brandStyle: railOpen
         ? "flex:1;min-width:0;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;opacity:1"
         : "display:none",
-      railToggleStyle: "width:28px;height:28px;flex:none;border:0;border-radius:var(--r-ctl,10px);background:none;color:var(--mid);cursor:pointer;"
-        + "display:flex;align-items:center;justify-content:center;transition:background .2s var(--ease),color .2s var(--ease);"
-        + (railOpen ? "" : "position:absolute;opacity:0;pointer-events:none"),
       railOpen,
       railRowStyle: "display:flex;align-items:center;gap:10px;"
         + (railOpen ? "width:100%;padding:0 10px;" : "justify-content:center;width:40px;"),
@@ -3235,7 +1992,6 @@ export default class PulseLogic extends DCLogic {
       isAgents: page === "Agents",
       agentsApprovals: page === "Agents" && st.agentsTab === "approvals",
       agentsOrg: page === "Agents" && st.agentsTab === "org",
-      showPillNav: contextNav.length > 0,
       goCanvas: () => this.setState({page:"Work", workSection:"canvas"}),
       goSignatures: () => this.setState({page:"Work", workSection:"signatures"}),
       setSignWaiting: (n) => { if (this.state.signWaiting !== n) this.setState({signWaiting:n}); },
@@ -3245,9 +2001,6 @@ export default class PulseLogic extends DCLogic {
       widgetEdit: st.widgetEdit,
       toggleWidgetEdit: () => this.setState(prev => ({widgetEdit: !prev.widgetEdit})),
       widgetEditLabel: st.widgetEdit ? "Done" : "Edit",
-      widgetEditBg: st.widgetEdit ? "var(--accent)" : "var(--surface)",
-      widgetEditBorder: st.widgetEdit ? "var(--accent)" : "var(--border)",
-      widgetEditColor: st.widgetEdit ? "var(--on-accent)" : "var(--dim)",
       widgetChoices: WIDGET_DEFS.filter(w => st.widgets.indexOf(w[0]) < 0)
         .map(w => ({label:w[1], add: () => this.toggleIn("widgets", w[0])})),
       noWidgetChoices: WIDGET_DEFS.every(w => st.widgets.indexOf(w[0]) > -1),
@@ -3262,211 +2015,17 @@ export default class PulseLogic extends DCLogic {
       removeActivity: () => this.toggleIn("widgets", "activity"),
       removeKpi: () => this.toggleIn("widgets", "kpi"),
       removeVisits: () => this.toggleIn("widgets", "visits"),
-      miniKpis: ["revenue","overdue","jobs","margin"].map(k => {
-        const d = KPI_DEFS[k];
-        return {label:d.label, value:d.value, delta:d.delta, deltaColor: d.dir === "up" ? GREEN : RED};
-      }),
-      visitWidget: [
-        {title:"Boiler service · Casey Builders", when:"Wed 09:00", dot:LIME},
-        {title:"Pre-install survey · Ó Riain", when:"Wed 14:00", dot:LIME},
-        {title:"Depot check · Ballincollig", when:"Thu 09:00", dot:AMBER}
-      ],
 
       /* dashboard */
       isDashboard: page === "Dashboard",
       metricsAspect: st.aspect,
-      kpiKeys: st.kpiKeys,
-      dashTitle: "Kilbride Group · " + areaLabel,
-      kpiEdit: st.kpiEdit,
-      toggleKpiEdit: () => this.setState(prev => ({kpiEdit: !prev.kpiEdit})),
-      kpiEditLabel: st.kpiEdit ? "Done" : "Edit KPIs",
-      kpiEditBg: st.kpiEdit ? "var(--on-accent)" : "var(--on-accent-soft)",
-      kpiEditBorder: st.kpiEdit ? "var(--on-accent)" : "var(--on-accent-soft)",
-      kpiEditColor: st.kpiEdit ? "var(--accent)" : "var(--on-accent)",
-      kpiColumns: String(Math.max(1, st.kpiKeys.length)),
-      kpis: st.kpiKeys.map((k, ki) => {
-        const d = KPI_DEFS[k];
-        const up = d.dir === "up";
-        return {label:d.label, value:this.countValue(d.value, ki), delta:d.delta, hint:d.hint,
-          bg: "var(--kpi-card)",
-          border: "var(--kpi-card)",
-          ink: "var(--kpi-ink)",
-          deltaColor: up ? "var(--kpi-up)" : "var(--kpi-down)",
-          arrow: up ? "M12 19V7 M6 12l6-6 6 6" : "M12 5v12 M6 12l6 6 6-6",
-          arrowStyle: "flex:none;animation:" + (up ? "driftUp" : "driftDown") + " 2.4s ease-in-out "
-            + (ki * 180) + "ms infinite",
-          valueStyle: "font-size:22px;font-weight:500;letter-spacing:-.8px;margin-top:7px;line-height:1;"
-            + "font-variant-numeric:tabular-nums;animation:kpiRoll .62s var(--ease) " + (ki * 70) + "ms both",
-          remove: () => this.toggleIn("kpiKeys", k)};
-      }),
-      kpiChoices: Object.keys(KPI_DEFS).filter(k => st.kpiKeys.indexOf(k) < 0)
-        .map(k => ({label:KPI_DEFS[k].label, add: () => this.toggleIn("kpiKeys", k)})),
-      noKpiChoices: Object.keys(KPI_DEFS).every(k => st.kpiKeys.indexOf(k) > -1),
-      aspectTrack: segTrack("flex:0 1 auto;overflow:hidden"),
-      aspectThumb: (() => {
-        const ids = ASPECT_DEFS.map(a => a.id).concat(st.extraFilters);
-        return segThumb(ids.length, Math.max(0, ids.indexOf(st.aspect)), "var(--pill-bg)");
-      })(),
       // One area at a time: the slider selects, it does not accumulate.
-      aspects: [{id:"overview", label: NAV.board.label, color:"", custom:false,
-        active: st.aspect === "overview", inactive: st.aspect !== "overview",
-        pick: () => { this.setState({aspect:"overview"}); this.startKpiCount(); }}]
-      .concat(ASPECT_DEFS.map(a => ({
-        id:a.id, label:a.label, color:a.color, custom:false,
-        active: st.aspect === a.id, inactive: st.aspect !== a.id,
-        pick: () => { this.setState({aspect:a.id}); this.startKpiCount(); }
-      }))).concat(st.extraFilters.map(name => ({
-        id:name, label:name, color:"var(--accent)", custom:true,
-        active: st.aspect === name, inactive: st.aspect !== name,
-        pick: () => { this.setState({aspect:name}); this.startKpiCount(); }
-      }))),
-      area: (() => {
-        const a = ASPECT_DEFS.find(x => x.id === st.aspect) || synthesizeCustomArea(st.aspect);
-        if (!a) return {title: st.aspect, description:"Custom filter — no metrics registered against it yet.",
-          owner:"CUSTOM", color:"var(--accent)", metrics:[], chart:[], chartTitle:"No series", chartUnit:"",
-          splitTitle:"No breakdown", split:[], tableCols:["Name","Value","Change","Note"], table:[]};
-        const isCustom = !ASPECT_DEFS.find(x => x.id === st.aspect);
-        const peak = Math.max.apply(null, a.chart.map(c => c[1]));
-        return {
-          title:a.label, description:a.description, owner:a.owner, color:a.color,
-          isCustom, customBadge: isCustom ? "GENERATED FROM PLAIN ENGLISH" : "",
-          metrics: a.metrics.map((m, mi) => ({
-            delay: (mi * 70) + "ms",
-            label:m[0], value:m[1], delta:m[2], hint:m[4],
-            deltaColor: m[3] === "up" ? GREEN : RED,
-            bars: m[5].map((v, i, arr) => ({h: Math.max(3, Math.round(v * 24)) + "px",
-              bg: i === arr.length - 1 ? a.color : "var(--track)"})),
-            isHero: false, cardStyle: "", valueStyle: "", barsStyle: ""
-          })).map((m, i, arr) => {
-            const hero = (a.kind === "columns" || a.kind === "area") && i === 0;
-            const card = "display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);"
-              + "backdrop-filter:blur(20px) saturate(1.3);box-shadow:var(--card-shadow);padding:18px 20px 20px;"
-              + "transition:transform .32s cubic-bezier(.16,1.4,.3,1),border-color .22s var(--ease),box-shadow .3s var(--ease);"
-              + "animation:springIn .5s var(--ease) both;animation-delay:" + m.delay + ";"
-              + (hero ? "border-color:var(--border-strong)" : "");
-            return Object.assign(m, {
-              isHero: hero,
-              cardStyle: card,
-              valueStyle: "font-weight:500;letter-spacing:-.8px;margin-top:9px;line-height:1;font-size:" + (hero ? "34px" : "24px"),
-              barsStyle: "display:flex;align-items:flex-end;gap:3px;margin-top:auto;padding-top:14px;height:" + (hero ? "40px" : "26px")
-            });
-          }),
-          /* Structure follows the shape of the data. A trend aspect leads with
-             one hero metric and a tall chart; a ranking or funnel aspect is
-             short, so its metrics stay equal and the two cards share the row
-             evenly — that is what keeps the second row from leaving a hole. */
-          metricGrid: (a.kind === "columns" || a.kind === "area")
-            ? "display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr;gap:12px;align-items:stretch"
-            : a.kind === "dots"
-              ? "display:grid;grid-template-columns:repeat(2,1fr);gap:12px;align-items:stretch"
-              : "display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:stretch",
-          mainGrid: (a.kind === "rows" || a.kind === "funnel")
-            ? "display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;align-items:stretch"
-            : a.kind === "stacked"
-              ? "display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-top:12px;align-items:stretch"
-              : "display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin-top:12px;align-items:stretch",
-          /* The footer totals the rows it sits under — parsed from the row
-             values themselves, so it can never drift into quoting an
-             unrelated metric. Euro rows total in euro, counts in counts. */
-          splitUnit: (() => {
-            const v = (a.split[0] || [])[1] || "";
-            return /€/.test(v) ? "EUR" : "COUNT";
-          })(),
-          splitFootLabel: "TOTAL",
-          splitFootValue: (() => {
-            if (!a.split.length) return "—";
-            const raw = a.split.map(r => String(r[1]));
-            const euro = /€/.test(raw[0]);
-            const nums = raw.map(v => {
-              const n = parseFloat(v.replace(/[^0-9.]/g, "")) || 0;
-              return /k/i.test(v) ? n * 1000 : n;
-            });
-            const sum = nums.reduce((t, n) => t + n, 0);
-            if (!euro) return sum.toLocaleString();
-            return sum >= 1000
-              ? "€" + (sum / 1000).toFixed(1).replace(/\.0$/, "") + "k"
-              : "€" + Math.round(sum).toLocaleString();
-          })(),
-          chartTitle:a.chartTitle, chartUnit:a.chartUnit,
-          chart: a.chart.map(c => ({label:c[0], value:c[2],
-            h: Math.max(6, Math.round(100 * c[1] / peak)) + "%",
-            bg: c[1] === peak ? a.color : "var(--track)",
-            labelOpacity: c[1] === peak ? "1" : "0.55"})),
-          // The chart form follows the data: a trend gets a line, a mix gets a
-          // funnel or stack, a ranking gets rows, a target gets a dot plot.
-          isColumns: a.kind === "columns", isArea: a.kind === "area", isFunnel: a.kind === "funnel",
-          isStacked: a.kind === "stacked", isRows: a.kind === "rows", isDots: a.kind === "dots",
-          gridLines: [0, 1, 2, 3].map(i => ({y: 10 + i * 40})),
-          areaPath: (() => {
-            const pts = a.chart.map((c, i) => [i * (600 / (a.chart.length - 1)), 140 - 130 * (c[1] / peak)]);
-            return "M0," + 150 + " L" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" L") + " L600,150 Z";
-          })(),
-          linePath: (() => {
-            const pts = a.chart.map((c, i) => [i * (600 / (a.chart.length - 1)), 140 - 130 * (c[1] / peak)]);
-            return "M" + pts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" L");
-          })(),
-          points: a.chart.map((c, i) => ({
-            x: (i * (600 / (a.chart.length - 1))).toFixed(1),
-            y: (140 - 130 * (c[1] / peak)).toFixed(1),
-            r: c[1] === peak ? 5 : 3.2
-          })),
-          funnel: (a.funnel || []).map((s, i, arr) => ({
-            label:s[0], value:s[1], rate:s[2],
-            pct: Math.round(100 * s[3] / arr[0][3]) + "%",
-            bg: i === 0 ? a.color : i === arr.length - 1 ? "var(--surface-2)" : "var(--neutral)",
-            ink: i === 0 ? "var(--on-accent)" : "var(--ink)"
-          })),
-          stacked: (a.stacked || []).map(col => {
-            const total = col[1].reduce((x, y) => x + y, 0);
-            const colMax = Math.max.apply(null, a.stacked.map(c => c[1].reduce((x, y) => x + y, 0)));
-            return {label:col[0], h: Math.max(8, Math.round(100 * total / colMax)) + "%",
-              parts: col[1].map((v, i) => ({
-                flex: String(v), title: a.legend[i] + ": " + v,
-                radius: i === 0 ? "5px 5px 2px 2px" : "2px",
-                bg: [a.color, "var(--neutral)", "var(--track)"][i]
-              }))};
-          }),
-          legend: (a.legend || []).map((l, i) => ({label:l, bg: [a.color, "var(--neutral)", "var(--track)"][i]})),
-          rows: (a.rows || []).map(r => {
-            const rmax = Math.max.apply(null, a.rows.map(x => x[2]));
-            return {label:r[0], value:r[1], pct: Math.max(4, Math.round(100 * r[2] / rmax)) + "%",
-              bg: r[2] === rmax ? a.color : "var(--neutral)"};
-          }),
-          targetY: (140 - 130 * (a.target / peak)).toFixed(1),
-          targetLabel: a.targetLabel || "",
-          dots: a.chart.map((c, i) => ({
-            x: (i * (600 / (a.chart.length - 1))).toFixed(1),
-            y: (140 - 130 * (c[1] / peak)).toFixed(1),
-            r: c[1] <= a.target ? 5.5 : 4,
-            fill: c[1] <= a.target ? a.color : "var(--bg)",
-            stroke: c[1] <= a.target ? a.color : "var(--neutral)"
-          })),
-          splitTitle:a.splitTitle,
-          split: a.split.map(s => ({key:s[0], value:s[1], pct:s[2],
-            color: s[3] ? a.color : "var(--neutral)"})),
-          tableCols:a.tableCols,
-          table: a.table.map(r => ({cells:[
-            {v:r[0], font:"inherit", color:INK},
-            {v:r[1], font:MONO, color:INK},
-            {v:r[2], font:MONO, color: /^[−-]/.test(r[2]) ? RED : GREEN},
-            {v:r[3], font:"inherit", color:DIM}
-          ]}))
-        };
-      })(),
+      aspects: [{id:"overview", label:NAV.board.label}].concat(OPS_AREAS, st.extraFilters.map(name => ({id:name, label:name, custom:true})))
+        .map(a => ({id:a.id, label:a.label, color:a.color || "var(--accent)", custom:!!a.custom,
+          active: st.aspect === a.id, inactive: st.aspect !== a.id,
+          pick: () => this.setState({aspect:a.id})})),
       filterMenuOpen: st.filterMenuOpen,
       toggleFilterMenu: () => this.setState(prev => ({filterMenuOpen: !prev.filterMenuOpen})),
-      filterGroups: FILTER_GROUPS.map(g => ({title:g.title, items:g.items.map(label => {
-        const asp = ASPECT_DEFS.find(a => a.label === label);
-        const on = asp ? st.aspect === asp.id : st.aspect === label;
-        return {label,
-          style: "height:30px;padding:0 13px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12px;white-space:nowrap;"
-            + "transition:border-color .2s var(--ease),background .2s var(--ease),color .2s var(--ease);"
-            + (on ? "background:var(--accent-faint);border:1px solid var(--accent-line);color:var(--ink)"
-                  : "background:var(--surface-2);border:1px solid var(--border);color:var(--body)"),
-          pick: () => asp ? (this.setState({aspect:asp.id, filterMenuOpen:false}), this.startKpiCount())
-            : this.setState(prev => ({aspect:label, filterMenuOpen:false,
-                extraFilters: prev.extraFilters.indexOf(label) > -1 ? prev.extraFilters : prev.extraFilters.concat([label])}))};
-      })})),
       customFilter: st.customFilter,
       setCustomFilter: (e) => this.setState({customFilter:e.target.value}),
       onCustomFilterKey: (e) => { if (e.key === "Enter") this.addCustom(); },
@@ -3478,139 +2037,15 @@ export default class PulseLogic extends DCLogic {
       /* work: tasks, approvals, workflows, schedules */
       work: (() => {
         const sec = WORK_SECTIONS.find(s => s.id === st.workSection) || WORK_SECTIONS[0];
-        const ico = {
-          open:"M4 6.5h3 M4 12h3 M4 17.5h3 M10 6.5h10 M10 12h10 M10 17.5h10",
-          today:"M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z",
-          overdue:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.6v5 M12 16h.01",
-          done:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8.4 12.2l2.4 2.4 4.8-4.8"
-        };
-        const stats = {
-          tasks: [["OPEN FOR ME", String(openWork.length), INK, ico.open],
-                  ["DUE TODAY", String(WORK_TASKS.filter(t => /today|12:00/i.test(t.due) && !st.done[t.id]).length), INK, ico.today],
-                  ["OVERDUE", String(WORK_TASKS.filter(t => t.late && !st.done[t.id]).length), RED, ico.overdue],
-                  ["DONE BY ME", String(WORK_TASKS.filter(t => st.done[t.id] || t.done).length), INK, ico.done]],
-          canvas: [], signatures: [], schedules: []
-        }[sec.id] || [];
         return {
           title:sec.label, blurb:sec.blurb,
           isTasks: sec.id === "tasks", isCanvas: sec.id === "canvas",
           isSignatures: sec.id === "signatures", isSchedules: sec.id === "schedules",
-          hasStats: sec.id === "tasks", hasViews: sec.views.length > 0,
-          add: () => this.setState({workSection:"tasks"}),
-          stats: stats.map(s => ({label:s[0], value:s[1], color:s[2], icon:s[3]})),
-          filters: sec.filters,
-          viewTrack: segTrack(""),
-          viewThumb: segThumb(sec.views.length, Math.max(0, sec.views.indexOf(workView)), "var(--pill-bg)"),
           views: sec.views.map(v => ({label:v, active: workView === v, inactive: workView !== v,
             pick: () => this.setState(prev => ({workViews: Object.assign({}, prev.workViews, {[sec.id]: v})}))}))
         };
       })(),
-      timer: (() => {
-        const running = st.timerRunning, task = st.timerTask;
-        return {
-          eyebrow:"FOCUS TIMER",
-          state: running ? "RUNNING" : task ? "PAUSED" : "IDLE",
-          stateColor: running ? LIME : "var(--faint)",
-          display: st.timerPreset ? String(st.timerPreset).padStart(2, "0") + ":00" : "00:00",
-          ringColor: running ? LIME : "var(--border)",
-          /* A second, inset ring — it turns slowly while the timer runs. */
-          innerRingStyle: "position:absolute;inset:9px;border-radius:50%;border:1px solid "
-            + (running ? LIME : "var(--border)") + ";opacity:" + (running ? ".8" : ".45"),
-          title: task || "No task started",
-          subtitle: task ? "Timing this task. Stopping logs the minutes against it."
-            : "Hit Start on a task, or pick a preset",
-          presets: [15, 25, 50].map(m => ({label:m + "m",
-            style: "height:30px;padding:0 13px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12px;white-space:nowrap;"
-              + "transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease);"
-              + (st.timerPreset === m ? "background:var(--accent-faint);border:1px solid var(--accent-line);color:var(--ink)"
-                                      : "background:var(--surface-2);border:1px solid var(--border);color:var(--body)"),
-            pick: () => this.setState({timerPreset:m})})),
-          buttonBg: running ? "var(--surface-2)" : "var(--ink)",
-          buttonInk: running ? "var(--ink)" : "var(--bg)",
-          buttonLabel: running ? "Pause" : "Start",
-          buttonIcon: running ? "M9 5.5v13 M15 5.5v13" : "M7 4.5v15l13-7.5-13-7.5Z",
-          toggle: () => this.setState(prev => ({timerRunning: !prev.timerRunning,
-            timerTask: prev.timerTask || "Chase INV-10428 — Dunne & Sons",
-            timerPreset: prev.timerPreset || 25})),
-          reset: () => this.setState({timerRunning:false, timerTask:null, timerPreset:null}),
-          complete: () => this.setState({timerRunning:false, timerTask:null})
-        };
-      })(),
-      newTask: st.newTask,
-      setNewTask: (e) => this.setState({newTask:e.target.value}),
-      onNewTaskKey: (e) => { if (e.key === "Enter") this.addWorkTask(); },
-      addTask: () => this.addWorkTask(),
-      newPriority: st.newPriority,
-      newPriorityBg: st.newPriority === "High" ? "var(--warn-soft)" : st.newPriority === "Low" ? "var(--surface-2)" : "var(--accent-faint)",
-      newPriorityBorder: st.newPriority === "High" ? "var(--warn-soft)" : st.newPriority === "Low" ? "var(--border)" : "var(--accent-line)",
-      newPriorityColor: st.newPriority === "High" ? AMBER : st.newPriority === "Low" ? DIM : "var(--ink)",
-      cyclePriority: () => this.setState(prev => ({newPriority:
-        prev.newPriority === "High" ? "Medium" : prev.newPriority === "Medium" ? "Low" : "High"})),
-      workTasks: allWorkTasks.filter(t => workView === "All tasks" || t.view === workView
-          || (workView === "Done" && (st.done[t.id] || t.done))).map(t => {
-        const done = st.done[t.id] !== undefined ? st.done[t.id] : !!t.done;
-        const statusTint = {"In progress":[LIME,"var(--accent-faint)"], "Review":[AMBER,"var(--warn-soft)"],
-          "Not started":[DIM,"var(--track)"], "Done":[GREEN,"var(--ok-soft)"]}[done ? "Done" : t.status] || [DIM,"var(--track)"];
-        return {
-          title:t.title, who:t.who, priority:t.priority,
-          status: done ? "Done" : t.status,
-          checkOpacity: done ? "1" : "0", fill: done ? LIME : "transparent",
-          ring: done ? LIME : "var(--border-strong)",
-          color: done ? FAINT : INK, strike: done ? "line-through" : "none",
-          statusStyle: "flex:none;display:flex;align-items:center;gap:7px;padding:5px 12px;border-radius:7px;font-size:12px;"
-            + "background:" + statusTint[1] + ";color:" + statusTint[0],
-          statusDot: "width:6px;height:6px;border-radius:2px;background:" + statusTint[0],
-          prioStyle: "flex:none;display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:7px;font-size:12px;"
-            + (t.priority === "High" ? "background:var(--warn-soft);color:" + AMBER
-               : t.priority === "Low" ? "background:var(--track);color:" + DIM
-               : "background:var(--accent-faint);color:var(--ink)"),
-          meta: [
-            {label:t.due, icon:"M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z",
-             color: t.late && !done ? RED : DIM},
-            {label:t.client, icon:"M4.5 20V6.4A1.4 1.4 0 0 1 5.9 5h6.2a1.4 1.4 0 0 1 1.4 1.4V20 M13.5 10.5h4.6A1.4 1.4 0 0 1 19.5 12v8 M3 20h18", color:DIM},
-            {label:t.day, icon:"M7 4.5v3 M17 4.5v3 M4 10h16 M5.6 6.6h12.8A1.6 1.6 0 0 1 20 8.2v10.2a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18.4V8.2a1.6 1.6 0 0 1 1.6-1.6Z", color:DIM},
-            {label:t.mins, icon:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.6V12l3 1.8", color:DIM}
-          ],
-          toggle: () => this.setState(prev => ({done: Object.assign({}, prev.done, {[t.id]: !done})})),
-          start: () => this.setState({timerTask:t.title, timerRunning:true, timerPreset: st.timerPreset || 25})
-        };
-      }),
-      workTasksEmpty: allWorkTasks.filter(t => workView === "All tasks" || t.view === workView).length === 0,
-      workViewer: workViewer,
-      workApprovals: approvalRows,
-      workApprovalsEmpty: approvalRows.length === 0,
       /* Approvals sit under Agents: most of them are agent proposals waiting on a person. */
-      approvalsPage: (() => {
-        const views = ["Awaiting you","Awaiting others","Decided"];
-        const ico = {
-          open:"M4 6.5h3 M4 12h3 M4 17.5h3 M10 6.5h10 M10 12h10 M10 17.5h10",
-          today:"M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z",
-          overdue:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.6v5 M12 16h.01",
-          done:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8.4 12.2l2.4 2.4 4.8-4.8"
-        };
-        return {
-          title:"Approvals",
-          blurb:"Requests and their steps. Every decision is written as the person who made it.",
-          stats: [["AWAITING YOU", String(pendingApprovals), AMBER, ico.open],
-                  ["AWAITING OTHERS", String(APPROVAL_COUNTS["Awaiting others"]), INK, ico.today],
-                  ["OVER THRESHOLD", "2", INK, ico.overdue],
-                  ["DECIDED THIS MONTH", String(9 + Object.keys(st.approved).length), INK, ico.done]]
-            .map(s => ({label:s[0], value:s[1], color:s[2], icon:s[3]})),
-          viewTrack: segTrack(""),
-          viewThumb: segThumb(views.length, Math.max(0, views.indexOf(approvalView)), "var(--pill-bg)"),
-          views: views.map(v => ({label:v, active: approvalView === v, inactive: approvalView !== v,
-            pick: () => this.setState(prev => ({workViews: Object.assign({}, prev.workViews, {approvals: v})}))})),
-          emptyTitle: approvalView === "Decided" ? "Nothing decided yet"
-            : approvalView === "Awaiting others" ? "Nothing waiting on anyone else" : "Nothing waiting on you",
-          emptyBody: approvalView === "Decided"
-            ? "Decisions stay on the record's activity timeline once made."
-            : "Requests appear here as agents and people raise them, with every step and who it sits with."
-        };
-      })(),
-      ops: opsModel,
-      cal: calModel,
-      detail: detailModel,
-      builder: builderModel,
       _unusedWorkflows: WORKFLOWS.map(w => ({
         name:w.name, trigger:w.trigger, lastRun:w.lastRun, result:w.result, runSummary:w.runSummary,
         state:w.state,
@@ -3636,35 +2071,8 @@ export default class PulseLogic extends DCLogic {
           knobBg: on ? "var(--on-accent)" : DIM,
           toggle: () => this.setState(prev => ({scheduleOff: Object.assign({}, prev.scheduleOff, {[s.id]: on})}))};
       }),
-      scheduleWeek: ["MON","TUE","WED","THU","FRI","SAT","SUN"].map((d, i) => {
-        const n = [3, 3, 3, 4, 4, 0, 1][i];
-        return {label:d, count: n ? String(n) : "—",
-          cellStyle: "margin-top:7px;height:44px;border-radius:var(--r-md,14px);display:flex;align-items:center;justify-content:center;"
-            + "font-family:" + MONO + ";font-size:13px;"
-            + (i === 1 ? "background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none);font-weight:500"
-               : n ? "background:var(--surface-2);border:1px solid var(--border);color:" + BODY
-                   : "background:none;border:1px dashed var(--border);color:" + FAINT)};
-      }),
-      scheduleNext: [
-        {name:"Morning briefing", when:"Tomorrow 07:00", dot:LIME},
-        {name:"Overdue invoice reminder", when:"Tomorrow 08:00", dot:LIME},
-        {name:"Weekly stock check", when:"Thu 09:00", dot:AMBER}
-      ],
 
       /* home widget board */
-      workWidgetHint: "TASK QUEUE · " + queueTasks.length + " SHOWN",
-      workWidgets: WORK_WIDGETS.map(w => {
-        const on = st.workWidget === w.id;
-        return {label:w.label, value:w.value, hint:w.hint, icon:ICONS[w.icon],
-          tileBg: on ? "var(--accent-soft)" : "var(--surface-2)",
-          tileColor: on ? "var(--accent)" : "var(--dim)",
-          style: "flex:1 1 190px;min-width:180px;padding:16px 18px 18px;border-radius:var(--card-r,18px);cursor:pointer;"
-            + "backdrop-filter:blur(20px) saturate(1.3);box-shadow:var(--card-shadow);"
-            + "transition:transform .26s var(--ease),border-color .22s var(--ease);"
-            + (on ? "background:var(--surface-2);border:1px solid var(--border-strong)"
-                  : "background:var(--surface);border:1px solid var(--border)"),
-          open: () => this.setState({workWidget:w.id, queue:w.queue})};
-      }),
 
       /* agents */
       agentQuery: st.agentQuery,
@@ -3706,16 +2114,7 @@ export default class PulseLogic extends DCLogic {
                 : STATE_LABELS[activeAgent.state] || "idle"},
       agentPlaceholder: "Message " + activeAgent.name,
       agentHasDraft: (st.agentDraft || "").trim().length > 0,
-      agentPrimaryTitle: (st.agentDraft || "").trim() ? "Send" : "Dictate",
-      agentPrimary: () => { if ((st.agentDraft || "").trim()) this.sendToAgent(st.agentDraft.trim()); else this.setState(prev => ({agentMic: !prev.agentMic})); },
-      agentPrimaryStyle: "width:30px;height:30px;flex:none;border:0;border-radius:999px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .22s var(--ease),color .22s var(--ease),transform .18s var(--ease);"
-        + ((st.agentDraft || "").trim()
-            ? "background:var(--accent-fill,var(--accent));color:var(--on-accent);box-shadow:var(--accent-glow,none)"
-            : (st.agentMic ? "background:var(--accent-soft);color:var(--accent)" : "background:var(--surface);color:var(--dim)")),
-      agentMicStyle: "position:absolute;inset:0;transition:transform .28s var(--ease),opacity .2s var(--ease);"
-        + ((st.agentDraft || "").trim() ? "transform:scale(.6) rotate(-20deg);opacity:0" : "transform:none;opacity:1"),
-      agentSendStyle: "position:absolute;inset:0;transition:transform .28s var(--ease),opacity .2s var(--ease);"
-        + ((st.agentDraft || "").trim() ? "transform:none;opacity:1" : "transform:scale(.6) rotate(20deg);opacity:0"),
+      agentPrimary: () => { if ((st.agentDraft || "").trim()) this.sendToAgent(st.agentDraft.trim()); },
       agentThread: activeThread.map((m, i) => {
         const isUser = m.kind === "user";
         // In a group, attribute a run of messages to whichever agent is speaking.
@@ -3749,22 +2148,12 @@ export default class PulseLogic extends DCLogic {
         + (st.miniOpen ? "transform:rotate(-90deg) scale(.7);opacity:0" : "transform:none;opacity:1"),
       fabCloseStyle: "position:absolute;inset:0;transition:transform .34s var(--ease),opacity .24s var(--ease);"
         + (st.miniOpen ? "transform:none;opacity:1" : "transform:rotate(90deg) scale(.7);opacity:0"),
-      miniMicStyle: "width:34px;height:34px;flex:none;border-radius:var(--r-ctl,12px);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:color .2s var(--ease),border-color .2s var(--ease),background .2s var(--ease);"
-        + (st.miniMic ? "border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent)" : "border:1px solid var(--border);background:none;color:var(--dim)"),
-      miniDictate: () => this.setState(prev => ({miniMic: !prev.miniMic})),
       miniAttach: () => this.openPalette(),
-      miniFooter: st.miniMic ? "LISTENING" : "SEES " + page.toUpperCase() + " · ENTER TO SEND",
       miniOpen: st.miniOpen,
       toggleMini: () => this.setState(prev => ({miniOpen: !prev.miniOpen})),
       miniContext: "SEES " + page.toUpperCase(),
       goHomeChat: () => this.setState({page:"Home", miniOpen:false}),
-      miniIsChat: (st.miniTab || "chat") === "chat", miniIsWork: (st.miniTab || "chat") === "work",
-      miniTabTrack: "position:relative;display:flex;align-items:center;width:164px;padding:2px;background:var(--surface-faint);border:1px solid var(--border);border-radius:var(--r-md,14px);flex:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.34),inset 0 -1px 0 var(--glass-highlight);",
-      miniTabThumb: (() => {
-        const idx = (st.miniTab || "chat") === "chat" ? 0 : 1;
-        return "position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);border-radius:var(--r-sm,9px);background:var(--pill-bg);box-shadow:0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5);"
-          + "transform:translateX(" + (idx * 100) + "%);transition:transform .3s var(--ease)";
-      })(),
+ miniIsWork: (st.miniTab || "chat") === "work",
       miniTabs: [["chat","Chat"],["work","Work"]].map(t => {
         const on = (st.miniTab || "chat") === t[0];
         return {label:t[1],
@@ -3778,43 +2167,37 @@ export default class PulseLogic extends DCLogic {
       miniEmpty: st.miniThread.length === 0,
       miniGreeting: (() => { const h = new Date().getHours();
         const g = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 22 ? "Good evening" : "Still going";
-        return g + ", Martin"; })(),
+        return g + ", " + PERSON[getState().ui.persona].name; })(),
       miniSuggestions: [
         {label:"What changed today?", run:() => this.askMini("What changed today?")},
         {label:"What needs my decision?", run:() => this.askMini("What needs my decision?")},
-        {label:"Draft a chase for the worst account", run:() => this.askMini("Draft chase emails")}
+        {label:"Which deposits are outstanding?", run:() => this.askMini("Which deposits are outstanding?")}
       ],
       miniWorkSections: (() => {
-        const openTasks = WORK_TASKS.filter(t => t.status !== "Done").slice(0, 4);
-        const meetingsOpen = (st.miniWorkOpen || "tasks") === "meetings";
-        const tasksOpen = (st.miniWorkOpen || "tasks") === "tasks";
-        const notifsOpen = st.miniWorkOpen === "notifications";
+        const open = st.miniWorkOpen;
         const toggle = (key) => () => this.setState(prev => ({miniWorkOpen: prev.miniWorkOpen === key ? null : key}));
+        const visits = dayAppts(data, TODAY);
+        const tagStyle = "flex:none;padding:2px 9px;border-radius:var(--chip-r,6px);font-size:11px;background:var(--ok-soft);color:var(--ok)";
+        const card = "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);overflow:hidden";
+        const section = (key, num, title, icon, statusText, statusColor, rows, emptyText, linkLabel, linkGo) => ({
+          num, title, icon, statusText, statusColor, open: open === key, toggle: toggle(key),
+          isEmpty: rows.length === 0, emptyText, rows, hasLink:true, linkLabel, linkGo, wrapStyle: card});
         return [
-          {num:"01", title:"Meetings", icon:"M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z",
-            statusText:"Clear", statusColor:"var(--faint)", open:meetingsOpen, toggle:toggle("meetings"),
-            isEmpty:true, emptyText:"Nothing scheduled.", rows:[],
-            hasLink:true, linkLabel:"Full calendar", linkGo: () => this.setState({page:"Work", workSection:"schedules", miniOpen:false}),
-            wrapStyle: "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);overflow:hidden"},
-          {num:"02", title:"Tasks", icon:"M5 6.5h2l1.4 1.4L11 5.5 M5 12.5h2l1.4 1.4 2.6-2.4 M5 18.5h2l1.4 1.4 2.6-2.4 M15 6.5h4 M15 12.5h4 M15 18.5h4",
-            statusText:openTasks.length + " open", statusColor:"var(--accent)", open:tasksOpen, toggle:toggle("tasks"),
-            isEmpty:openTasks.length === 0, emptyText:"Nothing open.",
-            rows: openTasks.map(t => ({isCheck:true, title:t.title,
-              hasTag:true, tag:t.priority, tagStyle:"flex:none;padding:2px 9px;border-radius:var(--chip-r,6px);font-size:11px;background:var(--ok-soft);color:var(--ok)"})),
-            hasLink:true, linkLabel:"All tasks", linkGo: () => this.setState({page:"Work", workSection:"tasks", miniOpen:false}),
-            wrapStyle: "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);overflow:hidden"},
-          {num:"03", title:"Notifications", icon:"M12 4a5.5 5.5 0 0 0-5.5 5.5v3.2L5 16h14l-1.5-3.3V9.5A5.5 5.5 0 0 0 12 4Z M9.8 19a2.2 2.2 0 0 0 4.4 0",
-            statusText:"12 unread", statusColor:"#6ad0f0", open:notifsOpen, toggle:toggle("notifications"),
-            isEmpty:false, emptyText:"",
-            rows:[{isCheck:false, title:"148 invoices posted to Xero overnight", hasTag:false},
-              {isCheck:false, title:"Aoife raised a €14,280 approval", hasTag:false},
-              {isCheck:false, title:"3 accounts moved off Standard rate", hasTag:false}],
-            hasLink:true, linkLabel:"All notifications", linkGo: () => this.setState({showNotifs:true, miniOpen:false}),
-            wrapStyle: "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);overflow:hidden"}
+          section("meetings", "01", "Today's visits", ICONS.visits, visits.length ? visits.length + " today" : "Clear", "var(--faint)",
+            visits.slice(0, 5).map(a => { const j = data.jobs.find(x => x.id === a.jobId);
+              return {isCheck:false, title: a.start + " " + (j ? customerOf(data, j).name : a.jobId), hasTag:false, go: () => openJob(a.jobId, "visits")}; }),
+            "No visits today.", "Operational diary", () => { this.setState({miniOpen:false}); goModule("schedule"); }),
+          section("tasks", "02", "Tasks", ICONS.work, openTaskList.length + " open", "var(--accent)",
+            openTaskList.slice(0, 4).map(t => ({isCheck:true, title:t.title, hasTag:false, tag:"", tagStyle,
+              go: t.jobId ? () => openJob(t.jobId) : () => this.setState({page:"Work", workSection:"tasks", miniOpen:false})})),
+            "Nothing open.", "All tasks", () => this.setState({page:"Work", workSection:"tasks", miniOpen:false})),
+          section("notifications", "03", "Approvals", ICONS.approvals, waiting.length + " waiting", waiting.length ? "var(--warn)" : "var(--faint)",
+            waiting.slice(0, 4).map(a => ({isCheck:false, title:a.title, hasTag:false, go: a.jobId ? () => openJob(a.jobId) : () => { this.setState({miniOpen:false}); this.go("Approvals"); }})),
+            "Nothing waiting for approval.", "Open approvals", () => { this.setState({miniOpen:false}); this.go("Approvals"); })
         ];
       })(),
       miniThread: st.miniThread.map(m => ({
-        text:m.text,
+        text:m.text, answer:m.answer,
         wrapStyle: "display:flex;margin-bottom:12px;" + (m.role === "user" ? "justify-content:flex-end" : "justify-content:flex-start"),
         bubbleStyle: "max-width:84%;padding:11px 14px;font-size:13px;line-height:1.6;border-radius:"
           + (m.role === "user" ? "16px 16px 5px 16px" : "16px 16px 16px 5px") + ";"
@@ -3831,41 +2214,38 @@ export default class PulseLogic extends DCLogic {
       closeBuilder: () => { clearInterval(this._trainTimer); this.setState({builderOpen:false, training:false}); },
       openBuilder: () => this.setState({page:"Agents", builderOpen:true, builderMode:"new", trained:false, training:false, trainPhase:0, briefThread:[], briefDraft:"", briefPicks:{}, tuneThread:[], tuneDraft:"", sysPrompt:undefined,
         agentSpec:{name:"", shape:"crown-pebble", tint:"#191c1f", persona:"", personality:"Straight-talking",
-               answer:"Short answers", context:["Organisations","Tasks"], skills:["Search records","Summarise activity"], tasks:[]}}),
+               answer:"Short answers", context:["Customers","Jobs"], skills:["Search records","Summarise activity"], tasks:[]}}),
       openBuilderForAgent: () => this.setState({builderOpen:true, builderMode:"tune", trained:true, training:false, trainPhase:0, briefThread:[], briefDraft:"", briefPicks:{}, tuneThread:[], tuneDraft:"", sysPrompt:undefined,
         agentSpec:{name:activeAgent.name, shape:activeAgent.shape || "crown-pebble", tint:activeAgent.tint || "#191c1f",
                persona:activeAgent.role, personality:"Straight-talking", answer:"Short answers",
-               context:["Organisations","Tasks","Invoices"], skills:["Search records","Summarise activity","Draft email"], tasks:[]}}),
+               context:["Customers","Jobs","Quotations"], skills:["Search records","Summarise activity","Draft email"], tasks:[]}}),
       draftAgent: {name:st.agentSpec.name, persona:st.agentSpec.persona,
         shape:st.agentSpec.shape, tint:st.agentSpec.tint, state:"working",
         shapeLabel: (FACE_SHAPES.find(s => s[0] === st.agentSpec.shape) || FACE_SHAPES[0])[1]},
-      builderHint: st.builderMode === "tune" ? "TRAINED ON YOUR ONTOLOGY · READY" : "NEW AGENT · NOT SAVED YET",
-      isTune: st.builderMode === "tune",
+      builderHint: st.builderMode === "tune" ? "INSTRUCTIONS DRAFTED · DEMO" : "NEW AGENT · NOT SAVED YET",
       isNewAgent: st.builderMode !== "tune",
-      faceTopStyle: st.builderMode === "tune" ? "margin-top:24px" : "",
       syncStats: [
-        {value:"14", label:"ENTITY TYPES"},
-        {value:"4,820", label:"RECORDS READ"},
-        {value:"2m", label:"LAST SYNC"}
+        {value:String(ONTO_NODES.filter(n => n[1] !== "predicate").length), label:"RECORD TYPES"},
+        {value:String(data.customers.length + data.jobs.length + data.enquiries.length + data.appointments.length + data.quotes.length + data.invoices.length), label:"DEMO RECORDS"},
+        {value:"Demo", label:"DATA SOURCE"}
       ],
       sysPrompt: this.systemPrompt(),
       setSysPrompt: (e) => this.setState({sysPrompt:e.target.value}),
-      sysMeta: "WRITTEN BY THE AGENT",
+      sysMeta: "DRAFTED IN THIS DEMO",
       sysTokens: String(Math.max(1, Math.round(this.systemPrompt().length / 4))).replace(/\B(?=(\d{3})+$)/g, ",") + " tokens",
       sysLines: this.systemPrompt().split("\n").length + " lines",
       sysEdited: st.sysPrompt !== undefined && st.sysPrompt !== null,
       sysClean: st.sysPrompt === undefined || st.sysPrompt === null,
       revertPrompt: () => this.setState({sysPrompt:null, tuneThread:[]}),
       retrain: () => this.startTraining(),
-      tuneCount: (st.tuneThread || []).filter(m => m.role === "you").length,
       tuneCountLabel: (st.tuneThread || []).filter(m => m.role === "you").length + " change"
         + ((st.tuneThread || []).filter(m => m.role === "you").length === 1 ? "" : "s"),
       /* Concrete starting points beat an instruction paragraph — one tap writes
          the line into the prompt the same way typing it would. */
       quickTunes: [
-        "Always name the account in the first line",
-        "Stop mentioning margin",
-        "Flag anything over €5,000 to me first",
+        "Always give the job number first",
+        "Leave prices out of customer messages",
+        "Flag anything overdue to Ali first",
         "Keep answers to three sentences"
       ].map(q => ({label:q, apply: () => { this.setState({tuneDraft:q}, () => this.sendTune()); }})),
       tuneDraft: st.tuneDraft || "",
@@ -3873,7 +2253,6 @@ export default class PulseLogic extends DCLogic {
       onTuneKey: (e) => { if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); this.sendTune(); } },
       sendTune: () => this.sendTune(),
       hasTuneThread: (st.tuneThread || []).length > 0,
-      noTuneThread: (st.tuneThread || []).length === 0,
       tuneThread: (st.tuneThread || []).map(m => ({
         text:m.text,
         rowStyle: "display:flex;justify-content:" + (m.role === "you" ? "flex-end" : "flex-start") + ";animation:expandIn .3s var(--ease) both",
@@ -3966,20 +2345,16 @@ export default class PulseLogic extends DCLogic {
       taskCount: (st.agentSpec.tasks || []).length + " job" + ((st.agentSpec.tasks || []).length === 1 ? "" : "s") + " briefed",
 
       /* ---- training run ---- */
-      trainBg: st.trained ? "var(--accent-faint)" : "var(--surface)",
-      trainBorder: st.trained ? "var(--accent-line)" : "var(--border)",
-      trainTitle: st.training ? "Training" : st.trained ? "Trained on your ontology" : "Train from the ontology",
+      trainTitle: st.training ? "Training preview" : st.trained ? "Instructions drafted" : "Train from the demo records",
       trainBody: st.training
         ? TRAIN_PHASES[Math.min(st.trainPhase || 0, TRAIN_PHASES.length - 1)][0]
         : st.trained
-          ? "It read the ontology, then wrote its own system prompt. Retrain after the data moves."
-          : "It will read the whole ontology, learn how this business words things, then research and write its own system prompt.",
+          ? "It drafted its instructions from the demo records. This is a preview: no model is trained."
+          : "It reads the demo records and drafts its own instructions. This is a preview: no model is trained.",
       trainLabel: st.training ? "Training…" : st.trained ? "Retrain" : "Train agent",
       trainBusy: st.training === true,
       trainIdle: st.training !== true,
       trainPct: Math.round(((st.trainPhase || 0) / TRAIN_PHASES.length) * 100) + "%",
-      trainDashStyle: "stroke-dashoffset:" + (145 * (1 - (st.trainPhase || 0) / TRAIN_PHASES.length)).toFixed(1)
-        + ";transition:stroke-dashoffset .85s cubic-bezier(.22,.9,.16,1)",
       trainPhaseLabel: st.training
         ? "PHASE " + Math.min((st.trainPhase || 0) + 1, TRAIN_PHASES.length) + " OF " + TRAIN_PHASES.length
         : "READY",
@@ -3991,9 +2366,9 @@ export default class PulseLogic extends DCLogic {
       })),
       builderFooter: (() => {
         const jobs = (st.agentSpec.tasks || []).length;
-        return "Full ontology context · every registered tool · "
+        return "Demo records · selected skills · "
           + (jobs ? jobs + " job" + (jobs === 1 ? "" : "s") + " briefed" : "nothing briefed yet")
-          + " · anything with an effect waits for your yes";
+          + " · anything with an effect waits for approval";
       })(),
       saveLabel: st.builderMode === "tune" ? "Save changes" : "Create agent",
       saveAgent: () => this.setState(prev => {
@@ -4001,33 +2376,16 @@ export default class PulseLogic extends DCLogic {
         const name = prev.agentSpec.name.trim() || "New agent";
         const id = "a" + Date.now();
         return {builderOpen:false, agentId:id,
-          agents: [{id, name, initials:prev.agentSpec.initials, bg:prev.agentSpec.bg, role:prev.agentSpec.persona || prev.agentSpec.personality + " · " + prev.agentSpec.answer.toLowerCase(),
+          agents: [{id, name, shape:prev.agentSpec.shape, tint:prev.agentSpec.tint, state:"idle", role:prev.agentSpec.persona || prev.agentSpec.personality + " · " + prev.agentSpec.answer.toLowerCase(),
             when:"now", preview:"ready when you are.",
             thread:[{kind:"stamp", text:"Just now"},
               {kind:"agent", text: prev.trained
-                ? "trained and ready. i read the ontology and wrote my own prompt from it. what should i pick up first?"
-                : "created. i have no context yet — train me from the ontology and i'll be useful."}]}].concat(prev.agents)};
+                ? "Ready. I drafted my instructions from the demo records. What should I pick up first?"
+                : "Created for this session. Train me from the demo records when you are ready."}]}].concat(prev.agents)};
       }),
-      approvalsEmpty: approvals.length === 0,
-      approvalsEmptyTitle: st.approvalFilter === "Decided" ? "Nothing decided yet"
-        : st.approvalFilter === "Awaiting others" ? "Nothing waiting on anyone else" : "Nothing waiting on you",
-      approvalsEmptyBody: st.approvalFilter === "Decided"
-        ? "Decisions stay on the record's activity timeline once made."
-        : "Requests appear here as they are raised, with every step and who it sits with.",
-      /* On the dashboard the KPI band is a solid accent field. Running that
-         field up behind the nav bar removes the seam between them; the pill
-         goes opaque dark so it still reads on the lime. */
-      headerFieldStyle: false && page === "Dashboard"
-        /* 70px stopped short of the header's real height, so a hairline of page
-           background showed between it and the sticky KPI band once scrolled.
-           82px clears the header and laps 8px into the band's own padding. */
-        ? "position:absolute;left:0;right:0;top:0;height:76px;z-index:3;pointer-events:none;background:var(--accent)"
-        : "display:none",
-      headerStyle: "flex:none;display:grid;align-items:center;gap:14px;padding:14px 22px 12px;border-bottom:1px solid var(--border);"
-        + "grid-template-columns:minmax(0,1fr) " + (mid ? "minmax(150px,340px)" : "44px") + " minmax(0,1fr)",
+      headerFieldStyle: "display:none",
       barOpen: st.barOpen,
       railShut: !railOpen,
-      kpiBackdrop: this.props.dashboardBackdrop || this.props.kpiBackdrop || "#5f8f63",
       // One colour from App.tsx repaints the Records wash (and the New record
       // dialog). It is blended into the theme's own --bg, so the same colour
       // reads right in dark and light themes. Unset keeps the theme gradient.
@@ -4036,7 +2394,6 @@ export default class PulseLogic extends DCLogic {
         const m = (pct) => "color-mix(in oklab, " + c + " " + pct + "%, var(--bg))";
         return {"--hero-grad": "linear-gradient(180deg," + m(10) + " 0%," + m(28) + " 20%," + m(55) + " 42%," + m(90) + " 62%," + m(48) + " 83%," + m(12) + " 100%)"};
       })() : undefined,
-      kpiBackdropOn: st.theme !== "light" && this.props.kpiBackdropOn !== false,
       pageDy: (st.navDir === -1 ? "-22px" : "22px"),
       pageSweepEl: React.createElement("span", {key:"sweep" + (st.navSeq || 0), style:{position:"absolute", left:0, right:0, top:0, height:1, zIndex:6, pointerEvents:"none",
         background:"linear-gradient(90deg,transparent,var(--accent) 40%,var(--accent) 60%,transparent)",
@@ -4065,59 +2422,22 @@ export default class PulseLogic extends DCLogic {
       setArrowB: "position:absolute;left:50%;top:50%;margin:-7.5px 0 0 -7.5px;"
         + "transform:translateX(" + (st.setBtnHover ? "0" : "-22px") + ");opacity:" + (st.setBtnHover ? "1" : "0") + ";"
         + "transition:transform .45s cubic-bezier(.22,.9,.16,1) " + (st.setBtnHover ? ".08s" : "0s") + ",opacity .3s var(--ease) " + (st.setBtnHover ? ".08s" : "0s"),
-      tabPad: (st.w - (st.railOpen ? 252 : 68)) >= 1100 ? "0 18px" : (st.w - (st.railOpen ? 252 : 68)) >= 1000 ? "0 12px" : "0 10px",
-      _tabs: (() => { const tight = (st.w - (st.railOpen ? 252 : 68)) < 1000 && contextNav.length >= 4;
-        contextNav.forEach(t => { t.showCount = !!t.count && !tight; }); return 0; })(),
-      tabsLoose: !((st.w - (st.railOpen ? 252 : 68)) < 1000 && contextNav.length >= 4),
-      tabsTight: (st.w - (st.railOpen ? 252 : 68)) < 1000 && contextNav.length >= 4,
-      tabActiveBg: ((st.w - (st.railOpen ? 252 : 68)) < 1000 && contextNav.length >= 4) ? "var(--nav-thumb-bg,var(--surface-2))" : "none",
-      searchWrapFlex: (contextNav.length <= 6 && (st.w - (st.railOpen ? 252 : 68) - 12) >= 780) ? "1 1 auto" : "0 0 auto",
       barLabel: st.barOpen ? "Collapse the bar" : "Expand the bar",
       barChevronStyle: "transition:transform .3s var(--ease);transform:rotate(" + (st.barOpen ? "0deg" : "180deg") + ")",
       toggleBar: () => this.setState(prev => ({barOpen: !prev.barOpen})),
-      showSearchText: mid && st.barOpen,
       // Tabs size to their own labels; NavThumb measures, so equal tracks aren't needed.
-      navGroupStyle: "position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:max-content;"
-        + "width:max-content;max-width:100%;align-items:center;padding:0;flex:" + (contextNav.length <= 3 ? "none" : "0 1 auto") + ";min-width:0;border-radius:999px;"
-        + "overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;"
-        + "-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 14px),transparent)",
       // Static look only. NavThumb measures the active tab and writes its own
       // width and offset, so long labels, counts or an overflowing group can't
       // push the pill off the tab it belongs to.
       // Light themes set --nav-thumb-* in pulse.css; the fallbacks are the dark look.
-      navThumb: "position:absolute;left:0;top:0;bottom:0;width:0;z-index:0;pointer-events:none;border-radius:999px;opacity:0;"
-        + "background-color:var(--nav-thumb-bg,var(--surface-2));box-shadow:var(--nav-thumb-shadow,0 1px 0 rgba(255,255,255,.05) inset,0 4px 12px rgba(0,0,0,.35));"
-        + "background-image:var(--nav-thumb-sheen,linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 55%));background-blend-mode:overlay;"
-        + "transition:transform .46s cubic-bezier(.22,.9,.16,1),width .46s cubic-bezier(.22,.9,.16,1),opacity .2s",
-      navThumbKey: contextNav.map(t => (t.active ? "*" : "") + t.label).join("|"),
-      searchStyle: "height:38px;justify-self:center;min-width:0;" + (mid ? "width:100%;padding:0 8px 0 15px;" : "width:44px;justify-content:center;padding:0;"),
-      features, results,
-      inbox: inboxKeys.map(rowFor),
-      inboxTop: openKeys.slice(0,3).map(rowFor),
-      inboxFilters: ["All","Approvals","Alerts","Work","Automations"].map(f => ({label:f, style:pillStyle(st.inboxFilter === f), pick:() => this.setState({inboxFilter:f, open:null})})),
-      tasks: TASKS.filter(t => t.queue.includes("mine")).map(decorateTask),
+ results,
       settingsStyle: railStyle(page === "Settings") + ";animation:railIn .42s var(--ease) 300ms both",
       settingsGlyphStyle: glyphStyle(page === "Settings", st.hovered === "__settings"),
-      settingsHovered: st.hovered === "__settings",
       // Live: renderVals reads the real clock every render, and a 1s ticker
       // (Home page only) is what makes a render happen when no one is typing.
-      approvalsCount: openKeys.length,
-      approvalsValue: "48,120",
-      approvalsSub: "Oldest open two days · two are past their SLA",
-      approvalsSpark: [.34,.46,.4,.58,.52,.72,.64,.92].map((v, i, a) => ({
-        style: "width:3px;border-radius:var(--r-sm,9px);height:" + Math.round(v * 30) + "px;background:"
-          + (i === a.length - 1 ? "var(--accent)" : "var(--border-strong)")
-          + ";opacity:" + (i === a.length - 1 ? 1 : (0.3 + i * 0.06).toFixed(2))
-      })),
       closeNotifs: () => this.setState({showNotifs:false}),
-      homeEyebrow: (() => {
-        const live = st.agents.filter(a => a.state === "working" || a.state === "thinking").length;
-        return (live ? live + " AGENTS RUNNING" : "NO AGENTS RUNNING") + " · SYNCED 2 MIN AGO";
-      })(),
-      homeSubline: "Ask about any record, job or number you can see.",
-      approvalsPill: openKeys.length + " APPROVALS · €48,120 HELD",
-      showApprovalNote: openKeys.length > 0 && !st.approvalNoteHidden,
-      dismissApprovalNote: () => this.setState({approvalNoteHidden:true}),
+      homeSubline: "Here\u2019s what needs your attention across Rathmines Glass today.",
+      approvalsPill: approvals(getState().data).length + " WAITING FOR YOUR APPROVAL",
       /* Home canvas: a decorative layer the user can switch, scoped to the
          empty chat view so it never competes with a live thread. */
       homeCanvasStyle: (() => {
@@ -4133,7 +2453,6 @@ export default class PulseLogic extends DCLogic {
         return "position:absolute;top:-24px;bottom:-24px;left:-24px;right:-24px;z-index:0;pointer-events:none;overflow:hidden;opacity:"
           + (st.thread.length ? ".35" : "1") + ";transition:opacity .4s var(--ease);" + css;
       })(),
-      bgMenuOpen: false,
       toggleBgMenu: () => this.setState({bgGalleryOpen:true, bgSpot:null}),
       bgGallery: (() => {
         const cur = st.homeBg || "bloom";
@@ -4193,39 +2512,8 @@ export default class PulseLogic extends DCLogic {
           dropHint: st.bgDrag ? "Drop to use this image" : "Click to choose, drop a file, or paste"
         };
       })(),
-      bgButtonStyle: "width:26px;height:26px;border:1px solid var(--border);border-radius:var(--r-ctl,9px);background:var(--surface);backdrop-filter:blur(16px);color:var(--faint);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:color .2s var(--ease),border-color .2s var(--ease)",
-      bgPlusStyle: "transition:transform .3s var(--ease);" + (st.bgMenuOpen ? "transform:rotate(45deg)" : ""),
-      bgOptions: [["bloom","Bloom","radial-gradient(circle at 40% 35%, var(--accent), #16181a)"],
-                  ["mist","Mist","radial-gradient(circle at 40% 35%, rgba(255,255,255,.55), #16181a)"],
-                  ["grid","Grid","repeating-linear-gradient(0deg,#2b2e2c 0 1px,#16181a 1px 4px)"],
-                  ["none","None","#16181a"]].map(o => {
-        const on = (st.homeBg || "bloom") === o[0];
-        return {label:o[1],
-          style: "display:flex;align-items:center;gap:9px;width:100%;height:28px;padding:0 10px 0 7px;border:0;border-radius:var(--r-ctl,10px);cursor:pointer;font-size:12px;text-align:left;white-space:nowrap;transition:background .18s var(--ease),color .18s var(--ease);"
-            + (on ? "background:var(--surface-2);color:var(--ink)" : "background:none;color:var(--dim)"),
-          swatch: "width:15px;height:15px;flex:none;border-radius:6px;border:1px solid " + (on ? "var(--accent-line)" : "var(--border)") + ";background:" + o[2],
-          pick: () => this.setState({homeBg:o[0]})};
-      }),
-      greetingPrefix: (() => {
-        const h = new Date().getHours();
-        const pool = h < 5 ? ["Still up","Burning the midnight oil"]
-          : h < 12 ? ["Good morning","Rise and grind","Morning"]
-          : h < 17 ? ["Good afternoon","Afternoon"]
-          : h < 22 ? ["Good evening","Evening"]
-          : ["Still going","Night owl mode"];
-        // A goofy one about 1 in 5 times, otherwise the plain greeting — picked
-        // once per hour and cached, so it doesn't flip on every re-render.
-        const goofy = ["Top of the morning","Look who it is","Well if it isn't"];
-        const bucket = Math.floor(Date.now() / 3600000);
-        if (this._greetBucket !== bucket) {
-          this._greetBucket = bucket;
-          const useGoofy = bucket % 5 === 0;
-          const list = useGoofy ? pool.concat(goofy) : pool;
-          this._greetPick = list[Math.floor(Math.random() * list.length)];
-        }
-        return this._greetPick;
-      })(),
-      greetingName: "Martin",
+      greetingPrefix: (() => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; })(),
+      greetingName: PERSON[getState().ui.persona].name,
       enterSettings: (e) => this.hover("__settings", "Settings", "", e),
       leaveSettings: () => this.unhover("__settings"),
       // Always mounted: the resting state is the visible one, so the reveal is a
@@ -4245,7 +2533,7 @@ export default class PulseLogic extends DCLogic {
           approved: sync && sync.approval ? Object.assign({}, prev.approved, {[sync.approval]: true}) : prev.approved
         })),
         ask: (q) => this.ask(q),
-        openApproval: (id) => this.setState({workDoc:id, workDocTab:"work"}),
+        openApproval: () => this.go("Approvals"),
         show: () => this.go("Brief"),
         listen: () => { this.setState({briefingAutoplay:true}); this.go("Brief"); },
         autoplay: !!st.briefingAutoplay,
@@ -4253,12 +2541,6 @@ export default class PulseLogic extends DCLogic {
       },
       isWork: page === "Work",
       isSettings: page === "Settings",
-      admin: adminModel,
-      inboxCount: String(openKeys.length),
-      inboxEmpty: openKeys.length === 0,
-      filteredEmpty: inboxKeys.length === 0,
-      queueEmpty: queueTasks.length === 0,
-      taskSummary: TASKS.filter(t => t.queue.includes("mine") && st.done[t.id]).length + " of " + queueCounts.mine + " done",
       heliosEmpty: st.thread.length === 0,
       threadOpen: st.thread.length > 0,
       threadTitle: st.thread.length ? st.thread[0].text : "",
@@ -4276,49 +2558,20 @@ export default class PulseLogic extends DCLogic {
           hasTable: done && !!m.cols,
           cols:m.cols || [], tableCols: m.cols ? "1.6fr 1fr .85fr .9fr" : "1fr",
           rows:(m.rows || []).map(r => ({cells:r.map((v,i) => ({v, color: i===0 ? INK : DIM, font: i===0 ? "inherit" : MONO}))})),
-          hasConfirm: done && m.confirm === true,
-          confirmSummary: m.confirmSummary || "",
-          confirmHash: "sha256 a4f19c…",
-          hasActions: done && m.confirm !== true && !!m.actions,
-          actions:(m.actions || []).map(a => ({label:a[0], bg:a[1] ? LIME : "none", color:a[1] ? "var(--on-accent)" : "var(--ink)", border:a[1] ? LIME : "var(--border)", run:() => this.ask(a[0])}))
+          hasActions: done && !!(m.actions && m.actions.length),
+          // An action with its own handler does the thing; one without asks its label.
+          actions:(m.actions || []).map(a => ({label:a[0], bg:a[1] ? LIME : "none", color:a[1] ? "var(--on-accent)" : "var(--ink)", border:a[1] ? LIME : "var(--border)", run:() => a[2] ? a[2]() : this.ask(a[0])}))
         };
       }),
-      suggestions: [
-        {label:"Which organisations are over their limit?", run:() => this.ask("Which organisations are over their credit limit?")},
-        {label:"What is overdue in my work?", run:() => this.ask("Summarise the tasks running late")},
-        {label:"What visits are booked this week?", run:() => this.ask("What site visits are booked this week?")}
-      ],
-      activity: [
-        {who:"Aoife Nolan", what:"raised purchase order PO-4471", event:"core.approval.created", when:"18m", dot:LIME},
-        {who:"Helios", what:"flagged Dunne & Sons payment behaviour", event:"core.notification.created", when:"2h", dot:AMBER},
-        {who:"Tom Walsh", what:"created a depot stock check visit", event:"site-visits.visit.created", when:"Yesterday", dot:NEUTRAL},
-        {who:"Overdue reminder", what:"sent 6 reminders", event:"core.automation.completed", when:"08:00", dot:LIME},
-        {who:"Ops Watchdog", what:"renewed the Xero connection", event:"core.integration.renewed", when:"02:14", dot:LIME}
-      ],
-      deployment: [
-        {k:"Client", v:"kilbride", font:MONO},
-        {k:"App name", v:"Kilbride Group Operations", font:"inherit"},
-        {k:"Accent", v:"oklch(0.86 0.19 118)", font:MONO},
-        {k:"Terminology", v:"organisation → Merchant", font:"inherit"},
-        {k:"Locale", v:"EUR · Europe/Dublin", font:"inherit"},
-        {k:"Helios channels", v:"home, whatsapp", font:MONO}
-      ],
-      roles: [
-        {name:"Owner", grants:"all core permissions + site-visits:*", scope:"all", users:"1"},
-        {name:"Accounts", grants:"core:organisation:*, core:approval:decide, core:task:*", scope:"all", users:"3"},
-        {name:"Installer", grants:"core:task:view, core:task:update, site-visits:visit:*", scope:"own", users:"9"},
-        {name:"Counter staff", grants:"core:person:view, core:organisation:view", scope:"location", users:"6"}
-      ],
       paletteOpen: st.paletteOpen, showNotifs: st.showNotifs, query: st.query, draft: st.draft,
       noResults: results.length === 0,
       palScopes, hasQuery: q.length > 0, askPreview: q ? '"' + q + '"' : "",
-      palIsHome: !q, palPage, palFrequent, palRecentRows, palJump,
+ palPage, palFrequent, palRecentRows, palJump,
       palPageLabel: page.toUpperCase(),
       palHasRecent: recentRaw.length > 0,
       palClearRecent: () => this.setState({palRecent:[], palSel:0}),
       palFooter: q ? total + (total === 1 ? " RESULT" : " RESULTS") : "TYPE TO SEARCH EVERYTHING",
       askRowStyle: rowBase + (askActive ? ";background:var(--surface);box-shadow:inset 2px 0 0 var(--accent)" : ""),
-      askIconStyle: "flex:none;width:26px;height:26px;border-radius:var(--r-sm,9px);display:flex;align-items:center;justify-content:center;border:1px solid var(--accent-line);background:var(--pill-bg);color:var(--accent)",
       hoverAsk: () => { if (st.palSel !== 0) this.setState({palSel:0}); },
       askHelios: () => this.ask(q),
       clearQuery: () => this.setState({query:"", palSel:0}),
@@ -4344,9 +2597,6 @@ export default class PulseLogic extends DCLogic {
       stop: (e) => e.stopPropagation(),
       theme: st.theme,
       themeLabel: st.theme === "light" ? "Switch to dark" : "Switch to light",
-      themeIcon: st.theme === "light"
-        ? "M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8 8.5 8.5 0 1 0 20.2 15.4Z"
-        : "M12 4.2V2.6 M12 21.4v-1.6 M4.2 12H2.6 M21.4 12h-1.6 M6.5 6.5 5.4 5.4 M18.6 18.6l-1.1-1.1 M6.5 17.5l-1.1 1.1 M18.6 5.4l-1.1 1.1 M12 16.6a4.6 4.6 0 1 0 0-9.2 4.6 4.6 0 0 0 0 9.2Z",
       /* The two glyphs are stacked and swapped, so the control shows which way
          it is going rather than redrawing a thin outline. */
       sunStyle: "position:absolute;inset:0;transition:transform .42s cubic-bezier(.16,1,.3,1),opacity .26s var(--ease);"
@@ -4373,48 +2623,23 @@ export default class PulseLogic extends DCLogic {
           return {resolved, approved};
         }),
         go: (page, extra) => this.go(page, extra),
-        ask: (q) => { this.setState({showNotifs:false}); this.ask(q); }
+        ask: (q) => { this.setState({showNotifs:false}); this.ask(q); },
+        close: () => this.setState({showNotifs:false})
       },
       /* Home: the widget rail steps away once a conversation starts, so the
          thread gets the full width — brought back on demand, not automatically. */
       showRail: st.thread.length === 0 || st.chatRailPinned,
       toggleChatRail: () => this.setState(prev => ({chatRailPinned: !prev.chatRailPinned})),
       chatRailLabel: st.chatRailPinned ? "Hide widgets" : "Widgets",
-      chatScrollStyle: st.thread.length
-        ? "flex:1 1 0;min-height:0;overflow-y:auto;display:flex;flex-direction:column"
-        : "flex:0 0 auto;display:flex;flex-direction:column",
-      chatColumnStyle: "position:relative;z-index:1;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;"
-        + "transition:max-width .38s var(--ease)",
-      threadWidthStyle: "flex:0 0 auto;width:100%;margin:0 auto;padding:14px 4px 8px;"
-        + "max-width:" + (st.thread.length && !st.chatRailPinned ? "880px" : "760px") + ";"
-        + "transition:max-width .38s var(--ease)",
       composerTools: [
-        {label:"Records", icon:ICONS.navRecords, go: () => this.setState({page:"Records"})},
-        {label:"Files", icon:ICONS.files, go: () => this.setState({page:"Records", recSection:"files"})},
-        {label:"Agents", icon:ICONS.navAgents, go: () => this.setState({page:"Agents"})}
+        {label:"Record an enquiry", icon:ICONS.inbox, go: () => setUi({enquiryForm:true})},
+        {label:"Schedule measure-up", icon:ICONS.visits, go: () => goModule("schedule")},
+        {label:"Review urgent jobs", icon:ICONS.health, go: () => {
+          const urgent = liveJobs(getState().data).filter(j => j.blocked || j.urgency === "emergency" || j.urgency === "urgent");
+          goModule("control", {ids: urgent.map(j => j.id), label:"Urgent and blocked jobs"});
+        }},
+        {label:"Operational diary", icon:ICONS.dash, go: () => goModule("schedule", {id:TODAY})}
       ],
-      composerPrompts: [
-        {label:"Chase the three invoices past 60 days", tag:"CASH", icon:ICONS.insights,
-          run: () => this.ask("Chase the three invoices past 60 days")},
-        {label:"What posted to Xero overnight?", tag:"HEALTH", icon:ICONS.health,
-          run: () => this.ask("What posted to Xero overnight?")},
-        {label:"Who should cover tomorrow's Ballincollig visit?", tag:"WORK", icon:ICONS.visits,
-          run: () => this.ask("Who should cover tomorrow's Ballincollig visit?")}
-      ].map((p, i) => Object.assign(p, {
-        rowStyle: "display:flex;align-items:center;gap:13px;width:100%;padding:10px 14px;background:none;border:0;"
-          + (i ? "border-top:1px solid var(--border);" : "")
-          + "color:var(--body);font-size:13.5px;text-align:left;cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease)"
-      })),
-      showPrompts: st.promptsHidden !== true,
-      promptsStyle: (() => {
-        const w = st.thread.length ? (st.chatRailPinned ? "760px" : "880px") : "600px";
-        return "width:100%;max-width:" + w + ";margin:0 auto;animation:" + (st.promptsFading ? "fadeOutUp .26s var(--ease) both" : "rowIn .34s var(--ease) both");
-      })(),
-      hidePrompts: () => { this.setState({promptsFading:true}); setTimeout(() => this.setState({promptsHidden:true, promptsFading:false}), 240); },
-      composerShellStyle: "background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);backdrop-filter:blur(22px) saturate(1.35);box-shadow:0 18px 44px rgba(0,0,0,.34);overflow:hidden;transition:border-color .22s var(--ease),box-shadow .3s var(--ease)",
-      composerWidthStyle: "width:100%;margin:0 auto;"
-        + "max-width:" + (st.thread.length ? (st.chatRailPinned ? "760px" : "880px") : "600px") + ";"
-        + "transition:max-width .38s var(--ease)",
       goSettings: () => this.go("Settings")
     };
   }

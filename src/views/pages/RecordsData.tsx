@@ -4,6 +4,8 @@ import BrandLogo from "../../components/BrandLogo";
 import { markOf } from "../../components/brandMarks";
 import DataStream from "../../components/DataStream";
 import { Chip, PageHead } from "../../components/ui";
+import { Sim } from "../../ops/ui";
+import "../../styles/ops.css";
 import "../../styles/records-data.css";
 import { BY_ID, CONNECTORS, DATA, DB, DEPTS, TABLE_ROWS, shellOf, type Connector } from "./agents/orgModel";
 
@@ -21,6 +23,13 @@ const Arrow = () => (
 
 /** The company on the other end of every connector: the database's name without the word. */
 const COMPANY = DB.name.replace(/\s+database$/i, "");
+/* Nothing here is connected for real, and each card says which kind of not it is. */
+const STATE = {
+  simulated: { label: "Simulated", tone: "info" },
+  proposed: { label: "Proposed", tone: "warn" },
+  replaced: { label: "Replaced", tone: "neutral" },
+} as const;
+
 /* Where the two tiles sit across the banner, as shares of its width. The stream runs between them. */
 const FROM = 0.26;
 const TO = 0.74;
@@ -46,8 +55,8 @@ function ConnectorCard({ c, i, onFeed }: { c: Connector; i: number; onFeed: (dep
             <Arrow />
             {COMPANY}
           </h3>
-          <Chip tone="ok" dot>
-            Live
+          <Chip tone={STATE[c.status].tone} dot>
+            {STATE[c.status].label}
           </Chip>
         </header>
         <p className="cn-last">{c.last}</p>
@@ -82,8 +91,8 @@ function ConnectorCard({ c, i, onFeed }: { c: Connector; i: number; onFeed: (dep
   );
 }
 
-/* Records › Data: the tools that used to be silos, now connectors feeding one database, and each
-   team's tables hanging off it. Every connector shows what it holds; every table shows how many
+/* Records › Data: the tools and paper habits that keep their own copy, drawn as sources for one
+   database, and each team's tables hanging off it. Every connector shows what it holds; every table shows how many
    rows it has and where they come from. Hover a table to see which agents use it.
    Seeds: CONNECTORS, TABLE_ROWS, DATA and DB in logic/orgData.js; logos in components/brandMarks.tsx. */
 export default function RecordsData(_props: { v?: unknown }) {
@@ -102,10 +111,12 @@ export default function RecordsData(_props: { v?: unknown }) {
 
   return (
     <div className="ui-page rc-page rd">
-      <PageHead title="Data" sub={`${CONNECTORS.length} connectors, all live. One database, ${tables} tables shared by ${mods.length} teams.`} />
+      <PageHead title="Data" sub={`${CONNECTORS.length} sources, none connected for real. One database, ${tables} tables shared by ${mods.length} teams.`}>
+        <Sim />
+      </PageHead>
 
       <div className="rd-stage">
-        <p className="rd-cap">The tools that used to keep their own copy, now feeding one</p>
+        <p className="rd-cap">Where records come from today, and how each would feed one database</p>
         <div className="cn-grid">
           {CONNECTORS.map((c, i) => (
             <ConnectorCard key={c.id} c={c} i={i} onFeed={showTeam} />
@@ -121,9 +132,9 @@ export default function RecordsData(_props: { v?: unknown }) {
             <h2>{DB.name}</h2>
             <p>{DB.blurb}</p>
             <div className="rd-core-syncs">
-              <span>Fed by</span>
+              <span>Sources</span>
               {CONNECTORS.map((c) => (
-                <span key={c.id} className="rd-sync" style={{ background: markOf(c.id)?.tile }} title={c.name + ": live"}>
+                <span key={c.id} className="rd-sync" style={{ background: markOf(c.id)?.tile }} title={c.name + ": " + STATE[c.status].label.toLowerCase()}>
                   <BrandLogo tool={c.id} size={16} />
                 </span>
               ))}
