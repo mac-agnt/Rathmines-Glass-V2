@@ -1,0 +1,94 @@
+/* Home › the agents widget (pages/HomeBots.tsx). A fixed-height stage holds three views: the
+   2x2 grid of faces, the list of names, and one agent grown to fill it. Every animation here
+   runs once and stops: nothing loops, so the widget is still until it is pressed.
+   Theme tokens only; --c is the agent's own colour. */
+.hb-stage{position:relative;height:256px;margin:2px -4px -4px}
+
+/* ── four faces, each in a ring of its own colour ── */
+.hb-grid{position:absolute;inset:0;display:grid;grid-template-columns:repeat(2,auto);grid-template-rows:repeat(2,auto);place-content:space-evenly;place-items:center}
+.hb-cell{position:relative;width:104px;height:104px;display:grid;place-items:center;padding:0;border:1.5px solid color-mix(in srgb,var(--c) 34%,transparent);border-radius:50%;
+  background:color-mix(in srgb,var(--c) 7%,transparent);cursor:pointer;
+  transition:border-color .2s var(--ease),background-color .2s var(--ease),transform .22s cubic-bezier(.3,1.4,.5,1)}
+.hb-cell:hover{border-color:color-mix(in srgb,var(--c) 70%,transparent);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.hb-cell:active,.hb-cell.is-pressing{transform:scale(.9)}
+.hb-cell:focus-visible,.hb-hero:focus-visible{outline:2px solid var(--accent-line);outline-offset:3px}
+/* a fresh grid pops in; coming home, the others fly up from below while the hero shrinks into its ring */
+.hb-grid[data-enter="pop"] .hb-cell{animation:hbPop .5s cubic-bezier(.3,1.3,.45,1) backwards;animation-delay:calc(var(--k) * 55ms)}
+.hb-grid[data-enter="back"] .hb-cell:not(.is-home){animation:hbUp .62s cubic-bezier(.3,1.25,.45,1) backwards;animation-delay:calc(60ms + var(--k) * 70ms)}
+@keyframes hbPop{from{opacity:0;transform:scale(.55)}}
+@keyframes hbUp{from{opacity:0;transform:translate(26px,84px) scale(.14)}}
+/* leaving: the others dim, swirl in towards the middle and are gone */
+.hb-grid.is-away,.hb-list.is-away{pointer-events:none}
+.hb-grid.is-away .hb-cell{transform-origin:calc(50% + var(--ox)) calc(50% + var(--oy));animation:hbSwirl .44s cubic-bezier(.5,0,.8,.5) forwards}
+.hb-cell.is-gone,.hb-chip.is-gone{visibility:hidden}
+@keyframes hbSwirl{35%{opacity:.5;transform:rotate(14deg) scale(.86)}100%{opacity:0;transform:rotate(52deg) scale(.36)}}
+
+/* ── the same four as names ── */
+.hb-list{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:10px;padding:0 22px}
+.hb-chip{display:flex;min-width:0;max-width:100%;transform-origin:0 50%;transition:transform .22s cubic-bezier(.3,1.3,.5,1)}
+.hb-chip .ac{height:44px;padding:0 18px 0 8px;font-size:14px}
+.hb-chip.is-pressing{transform:scale(1.45)}
+/* the faces land first, then each name unrolls from its face, top to bottom */
+.hb-list:not(.is-away) .hb-chip .ac{animation:hbUnroll .5s cubic-bezier(.2,.9,.2,1) backwards;animation-delay:calc(160ms + var(--k) * 100ms)}
+.hb-list:not(.is-away) .hb-chip:not(.is-home) .sc-host{animation:hbLand .5s cubic-bezier(.3,1.25,.45,1) backwards;animation-delay:calc(var(--k) * 45ms)}
+@keyframes hbUnroll{from{clip-path:inset(0 calc(100% - 44px) 0 0 round 999px)}to{clip-path:inset(0 0 0 0 round 999px)}}
+@keyframes hbLand{from{opacity:0;transform:translate(74px,34px) scale(.3)}}
+.hb-list.is-away .hb-chip{animation:hbDrop .3s cubic-bezier(.5,0,.8,.5) forwards}
+@keyframes hbDrop{to{opacity:0;transform:translateY(22px)}}
+
+/* ── one agent, grown to fill the widget ── */
+.hb-focus{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;border-radius:18px;overflow:hidden}
+.hb-focus.aw::after{animation:hbGlow .55s var(--ease) .45s backwards;transition:opacity .25s var(--ease)}
+@keyframes hbGlow{from{opacity:0}}
+.hb-name{flex:none;margin-top:8px;font-size:12px;color:var(--dim);animation:hbFade .35s var(--ease) .62s backwards;transition:opacity .2s var(--ease)}
+.hb-hero{flex:none;margin:8px 0 0;padding:0;border:0;border-radius:50%;background:none;cursor:pointer;line-height:0}
+.hb-foot{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center;padding:0 14px 12px;transition:opacity .2s var(--ease),transform .2s var(--ease)}
+.hb-foot>:not(.hb-stack):not(.hb-done){animation:hbRise .4s var(--ease) .6s backwards}
+@keyframes hbFade{from{opacity:0}}
+@keyframes hbRise{from{opacity:0;transform:translateY(10px)}}
+/* going back: the words go first, then the light, then the face shrinks home */
+.hb-focus.is-closing .hb-name,.hb-focus.is-closing .hb-foot{opacity:0}
+.hb-focus.is-closing .hb-foot{transform:translateY(8px)}
+.hb-focus.is-closing.aw::after{opacity:0}
+
+/* the steps: each arrives at the bottom and pushes the earlier ones up and back */
+.hb-stack{--h:21px;list-style:none;margin:0;padding:0;display:flex;flex-direction:column;align-items:center;min-width:0;max-width:100%;
+  animation:hbPush .46s linear .66s backwards}
+.hb-stack li{height:var(--h);display:flex;align-items:center;gap:7px;min-width:0;max-width:100%;color:var(--dim);white-space:nowrap;
+  font-size:calc(14.5px - var(--r) * 2.2px);opacity:calc(1 - var(--r) * .34);
+  animation:hbStep .2s var(--ease) backwards;animation-delay:calc(.66s + var(--k) * .15s)}
+.hb-stack li span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hb-stack li svg{flex:none;opacity:.8}
+.hb-stack li.is-now{font-weight:600;color:var(--ink)}
+/* one pass of light through the step in hand, then it rests */
+.hb-stack li.is-now span{background:linear-gradient(90deg,var(--ink) 0 40%,var(--wash,var(--accent)) 50%,var(--ink) 60% 100%) 100% 0 / 280% 100%;
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:hbSheen 1.5s ease-in-out 1.3s 2 both}
+@keyframes hbStep{from{opacity:0}}
+/* with three steps: the first sits two rows low, moves up as the second lands, and again for the third */
+@keyframes hbPush{
+  0%,26%{transform:translateY(max(0px,calc((var(--n) - 1) * var(--h))))}
+  36%,60%{transform:translateY(max(0px,calc((var(--n) - 2) * var(--h))))}
+  70%,100%{transform:translateY(0)}}
+@keyframes hbSheen{from{background-position:100% 0}to{background-position:0 0}}
+
+/* done: the tick pops, then the word draws in beside it */
+.hb-done{display:flex;align-items:center;gap:6px;height:21px;font-size:14.5px;font-weight:600;color:var(--ink)}
+.hb-done svg{color:var(--ok);animation:hbPop .4s cubic-bezier(.3,1.5,.45,1) .5s backwards}
+.hb-done span{animation:hbDraw .4s var(--ease) .74s backwards}
+@keyframes hbDraw{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+
+.hb-need{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px}
+.hb-need b{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-need span{grid-column:1;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-need .ui-btn{grid-column:2;grid-row:1 / 3}
+.hb-foot .an{width:100%}
+
+/* The shared face keeps its badge pulsing and its typing dots bouncing for as long as it is on
+   screen. In this widget they play a few times when a face arrives and then hold still. */
+.hb .sc-host *{animation-iteration-count:3 !important}
+
+@media (prefers-reduced-motion:reduce){
+  .hb-cell,.hb-chip,.hb-chip .ac,.hb-chip .sc-host,.hb-name,.hb-foot>*,.hb-stack,.hb-stack li,.hb-stack li.is-now span,.hb-done svg,.hb-done span,.hb-focus.aw::after{animation:none !important}
+  .hb-stack li.is-now span{background:none;-webkit-text-fill-color:currentColor}
+  .hb-cell.is-pressing,.hb-chip.is-pressing{transform:none}
+}

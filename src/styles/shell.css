@@ -1,0 +1,150 @@
+/* App chrome: the side rail, the signed-in card and the top-bar breadcrumb. Theme tokens only. */
+
+/* ── Side rail ─────────────────────────────────────────────────────────── */
+.sn{position:relative;display:flex;flex-direction:column;gap:2px;flex:0 1 auto;min-height:0}
+.sn.is-shut,.sn.is-shut .sn-list{align-items:center}
+/* The list scrolls inside the rail, so the New row above it and the signed-in card below stay put.
+   Whichever end has more to show fades out. */
+@property --sn-ft{syntax:"<length>";inherits:false;initial-value:0px}
+@property --sn-fb{syntax:"<length>";inherits:false;initial-value:0px}
+.sn-list{position:relative;flex:0 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;padding-bottom:6px;
+  overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 var(--sn-ft),#000 calc(100% - var(--sn-fb)),transparent 100%);
+  mask-image:linear-gradient(to bottom,transparent 0,#000 var(--sn-ft),#000 calc(100% - var(--sn-fb)),transparent 100%);
+  transition:--sn-ft .2s var(--ease),--sn-fb .2s var(--ease)}
+.sn-list>*{flex-shrink:0}
+.sn-list::-webkit-scrollbar{display:none}
+.sn-list.is-scrolled{--sn-ft:18px}
+.sn-list.has-more{--sn-fb:32px}
+.sn-edge{flex:none;height:1px;margin-bottom:-3px;pointer-events:none}
+.sn-edge:last-child{margin:-3px 0 0}
+.sn-thumb{position:absolute;left:0;top:0;width:0;height:0;z-index:0;pointer-events:none;opacity:0;
+  border-radius:var(--r-sm,11px);background:var(--rail-active,var(--surface-2));
+  box-shadow:var(--rail-active-ring,inset 0 0 0 1px var(--border));
+  transition:transform .42s cubic-bezier(.3,1.2,.4,1),width .3s var(--ease),height .3s var(--ease),opacity .2s var(--ease)}
+.sn-row,.sn-kid{position:relative;z-index:1;display:flex;align-items:center;width:100%;border:0;background:none;
+  cursor:pointer;font:inherit;text-align:left;color:var(--mid);border-radius:var(--r-sm,11px);
+  transition:color .2s var(--ease),background-color .2s var(--ease)}
+.sn-row{height:36px;gap:11px;padding:0 9px 0 11px;font-size:13.5px;font-weight:500;letter-spacing:-.1px;
+  animation:railIn .42s var(--ease) both;animation-delay:calc(var(--i,0) * 35ms)}
+.sn.is-shut .sn-row{width:44px;height:40px;padding:0;justify-content:center}
+.sn-row:hover,.sn-kid:hover,.sn-row[data-on],.sn-kid[data-on],.sn-row[data-in]{color:var(--ink)}
+.sn-row:not([data-on]):hover,.sn-kid:not([data-on]):hover{background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+.sn-row:focus-visible,.sn-kid:focus-visible{outline:2px solid var(--accent-line);outline-offset:-2px}
+.sn-icon{position:relative;flex:none;width:18px;height:18px;display:flex;align-items:center;justify-content:center}
+.sn-glyph{overflow:visible;transition:transform .5s cubic-bezier(.2,1.6,.35,1),color .2s var(--ease)}
+.sn-row:hover .sn-glyph{transform:translateY(-1px) scale(1.16)}
+.sn-row[data-on] .sn-glyph,.sn-row[data-in] .sn-glyph{color:var(--rail-active-ink,var(--accent))}
+.sn-label{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:transform .35s cubic-bezier(.22,1.2,.36,1)}
+.sn-row:not([data-on]):hover .sn-label,.sn-kid:not([data-on]):hover .sn-label{transform:translateX(2px)}
+.sn-count{flex:none;min-width:20px;height:19px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:999px;background:var(--track);color:var(--dim);font-family:var(--mono);font-size:10.5px;font-weight:500;
+  font-variant-numeric:tabular-nums;transition:background-color .2s var(--ease),color .2s var(--ease)}
+.sn-row[data-on] .sn-count,.sn-kid[data-on] .sn-count{background:var(--accent-soft);color:var(--accent)}
+.sn-live{flex:none;width:6px;height:6px;margin-right:4px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-faint);animation:breathe 2.2s ease-in-out infinite}
+.sn-pip{position:absolute;top:-2px;right:-4px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.sn-chev{flex:none;width:22px;height:22px;margin-right:-4px;display:flex;align-items:center;justify-content:center;
+  border-radius:7px;color:var(--faint);transition:color .2s var(--ease),background-color .2s var(--ease)}
+.sn-chev svg{transition:transform .26s var(--ease)}
+.sn-row[aria-expanded="true"] .sn-chev svg{transform:rotate(90deg)}
+.sn-chev:hover{color:var(--ink);background:var(--track)}
+.sn-section{margin:18px 11px 7px;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);
+  animation:fadeIn .4s var(--ease) .1s both}
+.sn-rule{width:20px;height:1px;margin:10px 0;background:var(--track)}
+.sn-kids{position:relative;display:flex;flex-direction:column;gap:2px;margin:2px 0 6px;padding-left:28px}
+.sn-kids::before{content:"";position:absolute;left:20px;top:6px;bottom:6px;width:1px;background:var(--border-strong);opacity:.6}
+.sn-kid{height:32px;gap:8px;padding:0 9px 0 11px;font-size:13px;color:var(--dim);
+  animation:kidIn .3s var(--ease) both;animation-delay:calc(var(--j,0) * 28ms)}
+@keyframes kidIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ── Brand row ─────────────────────────────────────────────────────────── */
+.rail-brand{margin-bottom:18px}
+.rail-toggle{width:28px;height:28px;flex:none;border:0;border-radius:8px;background:none;color:var(--mid);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:background-color .2s var(--ease),color .2s var(--ease)}
+.rail-toggle:hover{background:var(--track);color:var(--ink)}
+
+/* ── Signed-in card ────────────────────────────────────────────────────── */
+.me-card{margin:10px 2px 2px;padding:14px 14px 13px;background:var(--surface);border:1px solid var(--border);border-radius:18px;
+  animation:railIn .5s var(--ease) .3s both}
+.me-row{display:flex;align-items:center;gap:11px}
+.me-avatar{position:relative;width:36px;height:36px;flex:none;border-radius:999px;background:var(--accent-soft);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600}
+.me-avatar::after{content:"";position:absolute;right:-1px;bottom:-1px;width:9px;height:9px;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 0 2.5px var(--surface)}
+.me-who{min-width:0;flex:1}
+.me-name{font-size:14.5px;font-weight:600;letter-spacing:-.25px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-role{margin-top:1px;font-size:12px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ── Top-bar breadcrumb ────────────────────────────────────────────────── */
+.crumbs{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:8px;height:42px;padding:0 17px;margin-right:2px;
+  border-radius:999px;background:var(--surface-2);font-size:13px;white-space:nowrap;overflow:hidden;animation:crumbIn .3s var(--ease) both}
+.crumb{color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.crumb.is-here{color:var(--ink);font-weight:600}
+.crumb-sep{flex:none;color:var(--faint)}
+@keyframes crumbIn{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+
+/* ── Top bar: breadcrumb or tabs left, the island centre, tools right (topbar.css) ── */
+/* Above every page (some raise themselves to 4 or more), so its menus and popovers always open on top. */
+.topbar{position:relative;z-index:45;flex:none;width:100%;padding:14px 24px 4px;box-sizing:border-box}
+.crumbs{background:var(--surface);border:1px solid var(--border);height:40px}
+
+/* ── Floating assistant button ─────────────────────────────────────────── */
+.fab{position:fixed;right:24px;bottom:24px;z-index:47;width:52px;height:52px;display:flex;align-items:center;justify-content:center;
+  border:0;border-radius:999px;background:var(--accent-fill,var(--accent));color:var(--on-accent);cursor:pointer;
+  box-shadow:0 10px 30px rgba(0,0,0,.32),0 0 0 1px color-mix(in oklab,var(--accent) 40%,transparent),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .3s cubic-bezier(.16,1.4,.3,1),box-shadow .3s var(--ease);animation:popIn .4s var(--ease) .6s both}
+.fab:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 16px 40px rgba(0,0,0,.36),0 0 0 1px color-mix(in oklab,var(--accent) 50%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+.fab:active{transform:scale(.95)}
+.fab:focus-visible{outline:2px solid var(--accent-line);outline-offset:3px}
+
+/* ── Rail tools: New menu and search ──────────────────────────────────── */
+.sn-tools{position:relative;z-index:3;display:flex;align-items:center;gap:6px;margin:0 0 12px}
+.sn.is-shut .sn-tools{justify-content:center;margin-bottom:10px}
+.sn-tools .ui-menu-wrap{flex:1;min-width:0}
+.sn.is-shut .sn-tools .ui-menu-wrap{flex:none}
+.sn-new{width:100%;height:36px;display:inline-flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:12px;
+  background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;
+  transition:border-color .18s var(--ease),background-color .18s var(--ease),transform .16s var(--ease)}
+.sn-new svg{color:var(--rail-active-ink,var(--accent))}
+.sn-new:hover,.sn-new.is-open{border-color:var(--border-strong);background:var(--surface-2)}
+.sn-new:active{transform:scale(.97)}
+.sn.is-shut .sn-new{width:40px;height:40px;padding:0;justify-content:center}
+.sn-find{height:36px;flex:none;display:inline-flex;align-items:center;gap:7px;padding:0 9px 0 11px;border:1px solid var(--border);border-radius:12px;
+  background:var(--surface);color:var(--dim);font:inherit;cursor:pointer;transition:border-color .18s var(--ease),color .18s var(--ease)}
+.sn-find:hover{border-color:var(--border-strong);color:var(--ink)}
+.sn-find kbd{font-family:var(--mono);font-size:10px;color:var(--faint)}
+.sn-new:focus-visible,.sn-find:focus-visible,button.sn-section:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.sn-tools .ui-menu{min-width:236px}
+.sn.is-shut .sn-tools .ui-menu{position:fixed;left:84px;top:70px}
+
+/* ── Pins ──────────────────────────────────────────────────────────────── */
+.sn-pin{flex:none;width:22px;height:22px;margin-right:-4px;display:none;align-items:center;justify-content:center;border-radius:7px;color:var(--faint);
+  transition:color .16s var(--ease),background-color .16s var(--ease)}
+.sn-row:hover .sn-pin,.sn-kid:hover .sn-pin{display:flex}
+.sn-pin:hover{color:var(--ink);background:var(--track)}
+.sn-pin.is-pinned{color:var(--rail-active-ink,var(--accent))}
+.sn-pinned .sn-label{display:flex;align-items:baseline;gap:6px}
+.sn-pinned .sn-label small{font-size:11px;font-weight:500;color:var(--faint)}
+.sn-pinned[data-pin-on]{color:var(--ink)}
+.sn-pinned[data-pin-on] .sn-glyph{color:var(--rail-active-ink,var(--accent))}
+
+/* ── Foldable group heading ────────────────────────────────────────────── */
+button.sn-section{display:flex;align-items:center;justify-content:space-between;width:calc(100% - 22px);padding:0;border:0;background:none;
+  font:inherit;font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);cursor:pointer;transition:color .16s var(--ease)}
+button.sn-section:hover{color:var(--dim)}
+.sn-section-chev{display:inline-flex;opacity:.55;transition:transform .22s var(--ease),opacity .16s var(--ease)}
+button.sn-section:hover .sn-section-chev{opacity:1}
+.sn-section-chev.is-open{transform:rotate(90deg)}
+
+/* Dashboards wear their area colour in the rail; the "Add …" rows sit quieter than pages. */
+.sn-swatch{width:9px;height:9px;flex:none;border-radius:3px;transition:transform .5s cubic-bezier(.2,1.6,.35,1)}
+.sn-row:hover .sn-swatch{transform:scale(1.25)}
+.sn-add{color:var(--faint)}
+.sn-row.sn-add{height:32px;font-size:12.5px}
+.sn-kid.sn-add{font-size:12.5px}
+.sn-add-glyph{flex:none;box-sizing:content-box;padding:1px;border:1px dashed currentColor;border-radius:50%;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.sn-add:hover{color:var(--ink)}
+.sn-add:hover .sn-add-glyph{transform:rotate(90deg);border-style:solid}
+@media (prefers-reduced-motion:reduce){.sn-swatch,.sn-add-glyph{transition:none}}

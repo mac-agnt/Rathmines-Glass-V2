@@ -1,0 +1,20 @@
+/* Whole-app scaling (runtime/uiScale.ts): the app is drawn for one screen size and scaled to fit
+   the window. uiScale.ts sets these on <html>; the values here are what applies before it runs.
+
+   --ui-scale   how much the app is scaled (1 is as drawn)
+   --app-w/-h   the size the layout is given, in its own pixels
+   --avw/--avh  one hundredth of that: use these where you would reach for vw, vh or dvh
+
+   <body> is the query container `app`, as wide as the layout. Breakpoints are written against it
+   (`@container app (max-width: 760px)`), never as `@media` widths: the window's width in real
+   pixels says nothing about how much room the layout has once it is scaled. */
+:root{--ui-scale:1;--app-w:100vw;--app-h:100vh;--avw:1vw;--avh:1vh}
+body{container:app / inline-size}
+html[data-ui-scaled]{overflow:hidden;background:var(--bg)}
+html[data-ui-scaled] body{width:var(--app-w);height:var(--app-h);transform:scale(var(--ui-scale));transform-origin:0 0}
+
+/* A window much wider than it is tall (an ultrawide, or a broad short one) gives the layout more
+   room across than the base screen has. Pages take some of it, so they do not sit in a narrow
+   column between two empty margins. */
+@container app (min-width:1700px){body :is(.ui-page,.mx){max-width:1500px}body .ui-page.is-wide{max-width:1700px}}
+@container app (min-width:2000px){body :is(.ui-page,.mx){max-width:1720px}body .ui-page.is-wide{max-width:1920px}}

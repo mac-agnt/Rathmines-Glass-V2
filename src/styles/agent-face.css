@@ -1,0 +1,129 @@
+/* The agent: a ball with two eyes (components/AgentFace.tsx).
+   flat  the agent's own bright colour, eyes in its deep tone; one of many.
+   hero  a white ball lit from the top; the lower half takes the state colour, a halo sits behind.
+   Agent and state colours are data (FACE_TINTS, STATES), set as --ao-tint, --ao-shell, --ao-state.
+   The ball's own whites and its ink are fixed: it is the same object on every theme. */
+
+[data-agent-orb]{cursor:inherit;-webkit-tap-highlight-color:transparent}
+[data-agent-orb] .ao-pop{transform-origin:50px 50px}
+
+/* ── flat ──────────────────────────────────────────────────────────────── */
+[data-agent-orb] .ao-body{fill:var(--ao-shell)}
+[data-agent-orb] .ao-eye{fill:var(--ao-tint)}
+/* A ball, not a disc: a highlight where the light lands, shade where it turns away. */
+[data-agent-orb] :is(.ao-shade,.ao-gloss,.ao-floor){pointer-events:none}
+[data-agent-orb] :is(.ao-body,.ao-shade,.ao-gloss){transition:rx .4s cubic-bezier(.3,1.3,.5,1),fill .45s cubic-bezier(.2,.8,.2,1)}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb] .ao-floor{opacity:.5}
+/* Light themes take the shell a step deeper so it holds its edge on a pale page. */
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="flat"] .ao-body{fill:color-mix(in srgb,var(--ao-shell) 86%,#1a1208)}
+
+/* ── hero ──────────────────────────────────────────────────────────────── */
+[data-agent-orb][data-look="hero"]{--ao-top:#fff;--ao-mid:#eceef1;--ao-bot:#b4bac4;--ao-ink:#0b0c0f;--ao-glow:var(--ao-state);--ao-glow-on:0}
+[data-agent-orb][data-look="hero"] .ao-eye{fill:var(--ao-ink)}
+[data-agent-orb] .ao-s0{stop-color:var(--ao-top)}
+[data-agent-orb] .ao-s1{stop-color:var(--ao-mid)}
+[data-agent-orb] .ao-s2{stop-color:var(--ao-bot)}
+[data-agent-orb] :is(.ao-s0,.ao-s1,.ao-s2,.ao-h0,.ao-h1){transition:stop-color .45s cubic-bezier(.2,.8,.2,1)}
+[data-agent-orb] .ao-h0{stop-color:var(--ao-glow);stop-opacity:.5}
+[data-agent-orb] .ao-h1{stop-color:var(--ao-glow);stop-opacity:.16}
+[data-agent-orb] .ao-h2{stop-color:var(--ao-glow);stop-opacity:0}
+[data-agent-orb] .ao-halo{opacity:var(--ao-glow-on);pointer-events:none;transform-origin:50px 56px;transition:opacity .45s cubic-bezier(.2,.8,.2,1)}
+[data-agent-orb] .ao-rim{fill:none;stroke:none;pointer-events:none}
+
+/* What each state does to the ball. Working and thinking fill the lower half and light the halo. */
+[data-agent-orb][data-look="hero"][data-state="working"]{--ao-mid:#dbe8fb;--ao-bot:#6aa6f0;--ao-glow-on:1}
+[data-agent-orb][data-look="hero"][data-state="thinking"]{--ao-mid:#fbf0d6;--ao-bot:#e8b23a;--ao-glow-on:1}
+[data-agent-orb][data-look="hero"][data-state="waiting"]{--ao-mid:#ebe5fb;--ao-bot:#b39cf2;--ao-glow-on:.7}
+[data-agent-orb][data-look="hero"][data-state="attention"]{--ao-top:#fff1f0;--ao-mid:#fad7d5;--ao-bot:#ee9a94;--ao-glow-on:.9}
+[data-agent-orb][data-look="hero"][data-state="complete"]{--ao-glow-on:.55}
+[data-agent-orb][data-look="hero"]:is([data-state="working"],[data-state="thinking"]) .ao-halo{animation:aoHalo 3.2s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes aoHalo{0%,100%{transform:scale(.94);opacity:.72}50%{transform:scale(1.05);opacity:1}}
+
+/* On a pale page the white ball needs an edge and a little weight under it. */
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"]{--ao-mid:#e6e8ec;--ao-bot:#a9b0bb;filter:drop-shadow(0 3px 7px rgba(17,17,20,.16))}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"] .ao-rim{stroke:rgba(17,17,20,.1);stroke-width:1.2}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"][data-state="working"]{--ao-mid:#d3e3fa;--ao-bot:#5d9bea}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"][data-state="thinking"]{--ao-mid:#f8ebc8;--ao-bot:#dfa72c}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"][data-state="waiting"]{--ao-mid:#e5ddfa;--ao-bot:#a58bef}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) [data-agent-orb][data-look="hero"][data-state="attention"]{--ao-mid:#f8cfcc;--ao-bot:#e88a83}
+
+/* ── annoyed: poked once too often ─────────────────────────────────────── */
+[data-agent-orb] .ao-eye-alt{opacity:0;fill:var(--ao-tint);transition:opacity .16s}
+[data-agent-orb][data-look="hero"] .ao-eye-alt{fill:var(--ao-ink)}
+[data-agent-orb] .ao-eye{transition:opacity .16s}
+[data-agent-orb][data-react="annoyed"] .ao-eye{opacity:0}
+[data-agent-orb][data-react="annoyed"] .ao-eye-alt{opacity:1}
+[data-agent-orb][data-look="hero"][data-react="annoyed"]{--ao-mid:#e6defa;--ao-bot:#8f72e6;--ao-glow:#8f72e6;--ao-glow-on:1}
+/* A face you can reach leans in a touch. */
+@media (hover:hover){[data-agent-orb] .ao-pop{transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
+  button:hover>*>[data-agent-orb] .ao-pop,button:hover>*>*>[data-agent-orb] .ao-pop,[data-agent-orb]:hover .ao-pop{transform:scale(1.05)}}
+
+/* ── taking a file: the ball squares up into a box with a slot ──────────── */
+[data-agent-orb] .ao-slot{fill:var(--ao-ink,#0b0c0f);opacity:0;transform-origin:50px 20px;transform:scaleX(.3);transition:opacity .25s,transform .4s cubic-bezier(.3,1.3,.5,1)}
+[data-agent-orb][data-react="upload"] :is(.ao-body,.ao-shade,.ao-gloss){rx:24px}
+[data-agent-orb][data-react="upload"] .ao-slot{opacity:.85;transform:none}
+[data-agent-orb][data-react="upload"] .ao-rim{opacity:0}
+[data-agent-orb][data-look="hero"][data-react="upload"]{--ao-mid:#dcf5e8;--ao-bot:#4fd48a;--ao-glow:#4fd48a;--ao-glow-on:1}
+
+/* ── badge ─────────────────────────────────────────────────────────────── */
+/* A working or thinking agent's dot breathes; the rest hold still. */
+@keyframes agentLight{0%,100%{opacity:1}50%{opacity:.42}}
+[data-agent-light="live"]{animation:agentLight 2.4s cubic-bezier(.45,0,.55,1) infinite}
+/* The hero's typing badge: three dots taking turns. */
+[data-agent-orb] .ao-dot{fill:#fff;transform-box:fill-box;transform-origin:center;animation:aoDot 1.15s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes aoDot{0%,60%,100%{transform:translateY(0);opacity:.72}30%{transform:translateY(-2.6px);opacity:1}}
+
+/* ── hello ─────────────────────────────────────────────────────────────── */
+/* The way a small character says hello, in one breath (2.3s, in step with the eyes in agentGaze):
+   it lands with a squash, its eyes widen, it nods with them shut, two hands come out from behind,
+   one steadies while the other waves from the wrist three times as the body rocks against it,
+   then both tuck away and it settles. A ring of dots opens as it arrives. */
+[data-agent-orb] .ao-hello{pointer-events:none}
+[data-agent-orb] .ao-ring{fill:none;stroke:var(--ao-top,#fff);stroke-width:1.4;stroke-linecap:round;stroke-dasharray:.1 5.4;transform-origin:50px 50px;
+  animation:aoRing 1.15s cubic-bezier(.2,.8,.2,1) both}
+@keyframes aoRing{0%{transform:scale(.7);opacity:0}22%{opacity:.7}100%{transform:scale(1.5);opacity:0}}
+[data-agent-orb] .ao-arm{animation-duration:2.3s;animation-fill-mode:both;animation-timing-function:cubic-bezier(.45,.05,.4,1)}
+[data-agent-orb] .ao-arm.is-r{transform-origin:84px 62px;animation-name:aoWave}
+[data-agent-orb] .ao-arm.is-l{transform-origin:16px 62px;animation-name:aoSteady}
+@keyframes aoWave{
+  0%,27%{transform:rotate(74deg) scale(.25);opacity:0}
+  37%{transform:rotate(-15deg) scale(1.1);opacity:1}
+  43%{transform:rotate(7deg) scale(1)}
+  51%{transform:rotate(-14deg)}
+  59%{transform:rotate(8deg)}
+  67%{transform:rotate(-11deg)}
+  74%{transform:rotate(4deg)}
+  80%{transform:rotate(0);opacity:1}
+  92%{transform:rotate(58deg) scale(.5);opacity:1}
+  100%{transform:rotate(74deg) scale(.25);opacity:0}}
+@keyframes aoSteady{
+  0%,31%{transform:translate(12px,-2px) scale(.25);opacity:0}
+  41%{transform:translate(0,0) scale(1.08);opacity:1}
+  47%{transform:rotate(0) scale(1)}
+  59%{transform:rotate(-7deg)}
+  70%{transform:rotate(4deg)}
+  80%{transform:rotate(0);opacity:1}
+  92%{transform:translate(8px,-1px) scale(.5);opacity:1}
+  100%{transform:translate(12px,-2px) scale(.25);opacity:0}}
+[data-agent-orb] .ao-pop.is-hello{animation:aoHello 2.3s cubic-bezier(.45,.05,.4,1) both}
+@keyframes aoHello{
+  0%{transform:scale(.9)}
+  7%{transform:translateY(1px) scale(1.06,.95)}
+  13%{transform:scale(.98,1.03)}
+  18%{transform:none}
+  25%{transform:translateY(3px) rotate(-4deg) scale(1.03,.97)}
+  32%{transform:translateY(-1px) rotate(1deg)}
+  38%{transform:translateY(-1.5px) rotate(4deg)}
+  46%{transform:rotate(-2.5deg)}
+  54%{transform:translateY(-1px) rotate(3deg)}
+  62%{transform:rotate(-2deg)}
+  70%{transform:rotate(1.5deg)}
+  80%{transform:none}
+  90%{transform:translateY(.5px) scale(1.03,.97)}
+  100%{transform:none}}
+
+@media (prefers-reduced-motion:reduce){
+  [data-agent-light],[data-agent-orb] .ao-dot,[data-agent-orb] .ao-halo,[data-agent-orb] .ao-pop{animation:none !important;transition:none !important}
+  [data-agent-orb] .ao-hello{display:none}
+  [data-agent-orb] :is(.ao-body,.ao-shade,.ao-gloss){transition:none}
+}

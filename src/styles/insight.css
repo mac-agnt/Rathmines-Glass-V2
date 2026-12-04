@@ -1,0 +1,82 @@
+/* Figures an agent hands back (components/insight.tsx). Theme tokens only. Prefix: in-.
+   A fresh card draws itself in once: it rises, a band of light crosses it, the figures count up,
+   rings fill and dots light one by one. Shown again later, it is simply there. */
+
+.in-card{position:relative;isolation:isolate;overflow:hidden;min-width:0;container-type:inline-size;border:1px solid var(--border);border-radius:18px;background:var(--surface);box-shadow:var(--card-shadow)}
+/* Lit from below in the accent: the mark of something an agent made. */
+.in-card::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(90% 70% at 50% 128%,color-mix(in srgb,var(--accent) 30%,transparent) 0%,color-mix(in srgb,var(--accent) 9%,transparent) 50%,transparent 78%)}
+:is([data-theme="light"],[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]) .in-card::after{opacity:.6}
+.in-card.is-fresh{animation:inRise .5s cubic-bezier(.2,.9,.2,1) backwards}
+@keyframes inRise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+/* One band of light, once. */
+.in-card.is-fresh::before{content:"";position:absolute;top:0;bottom:0;left:0;width:42%;z-index:1;pointer-events:none;opacity:0;
+  background:linear-gradient(100deg,transparent 0%,color-mix(in srgb,var(--ink) 9%,transparent) 50%,transparent 100%);
+  animation:inSheen 1.15s cubic-bezier(.3,.6,.3,1) .28s both}
+@keyframes inSheen{0%{transform:translateX(-110%);opacity:0}18%{opacity:1}100%{transform:translateX(250%);opacity:0}}
+
+/* ── head: what this is, and where it came from ────────────────────────── */
+.in-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:0 16px;border-bottom:1px solid var(--border)}
+.in-title{min-width:0;display:flex;align-items:baseline;gap:8px;white-space:nowrap;overflow:hidden}
+.in-title b{font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.in-title span{font-size:12px;color:var(--faint)}
+.in-src{flex:none;display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--faint)}
+.in-src i{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+
+/* ── tiles: a few figures side by side, split by hairlines ─────────────── */
+.in-tiles{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.in-tile{min-width:0;display:flex;flex-direction:column;gap:8px;padding:18px 18px 17px}
+.in-tile+.in-tile{border-left:1px solid var(--border)}
+.in-card.is-fresh .in-tile{animation:fadeUp .45s var(--ease) backwards;animation-delay:calc(var(--i,0) * 80ms + 120ms)}
+.in-fig{display:flex;align-items:center;gap:11px;min-height:38px}
+.in-num{font-size:30px;font-weight:600;letter-spacing:-1.1px;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.in-tile.is-text .in-num{font-size:17px;letter-spacing:-.3px;line-height:1.25;white-space:normal}
+.in-tile.is-bad .in-num{color:var(--bad)}
+.in-label{font-size:12.5px;line-height:1.4;color:var(--dim);text-wrap:balance}
+/* ring */
+.in-ring{flex:none}
+.in-ring circle{fill:none;stroke-width:4.5}
+.in-ring-track{stroke:var(--track)}
+.in-ring-fill{stroke:var(--accent);stroke-linecap:round;stroke-dashoffset:var(--to)}
+.in-tile.is-bad .in-ring-fill{stroke:var(--bad)}
+.in-card.is-fresh .in-ring-fill{animation:inRing .95s cubic-bezier(.3,.8,.2,1) backwards;animation-delay:calc(var(--i,0) * 90ms + 200ms)}
+@keyframes inRing{from{stroke-dashoffset:var(--c)}}
+/* dots */
+.in-dots{display:flex;flex-wrap:wrap;gap:4px;max-width:150px}
+.in-dots i{width:9px;height:9px;flex:none;border-radius:50%;background:var(--track)}
+.in-dots i.is-on{background:var(--accent)}
+.in-tile.is-bad .in-dots i.is-on{background:var(--bad)}
+.in-card.is-fresh .in-dots i{animation:inDot .34s cubic-bezier(.3,1.5,.5,1) backwards;animation-delay:calc(var(--i,0) * 90ms + var(--k,0) * 38ms + 260ms)}
+@keyframes inDot{from{opacity:0;transform:scale(.3)}}
+@container (max-width:520px){
+  .in-tiles{grid-template-columns:1fr}
+  .in-tile{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 14px;padding:13px 16px}
+  .in-tile+.in-tile{border-left:0;border-top:1px solid var(--border)}
+  .in-fig{min-height:0}
+  .in-num{font-size:24px}
+  .in-label{flex:1 1 140px}
+}
+
+/* ── list: one row per thing, its figure on the right ──────────────────── */
+.in-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 10px 10px 14px;transition:background-color .16s var(--ease)}
+.in-row+.in-row{border-top:1px solid var(--border)}
+.in-row:hover{background:color-mix(in srgb,var(--surface-2) 70%,transparent)}
+.in-card.is-fresh .in-row{animation:fadeUp .4s var(--ease) backwards;animation-delay:calc(var(--i,0) * 70ms + 100ms)}
+.in-row-ico{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--surface-2);border:1px solid var(--border);color:var(--dim)}
+.in-row.is-bad .in-row-ico{background:var(--bad-soft);border-color:transparent;color:var(--bad)}
+.in-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.in-row-main b{font-size:13.5px;font-weight:600;letter-spacing:-.1px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.in-row-main small{font-size:12.5px;line-height:1.4;color:var(--dim);text-wrap:pretty}
+.in-row-fig{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.in-row-num{font-size:20px;font-weight:600;letter-spacing:-.6px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.in-row.is-bad .in-row-num{color:var(--bad)}
+.in-row-fig small{font-size:11.5px;color:var(--faint);white-space:nowrap}
+.in-row .ui-btn{flex:none;height:28px;padding:0 10px;font-size:12px}
+/* A row whose point is a word, not a number ("unassigned"). */
+.in-row-tag{flex:none;font-size:12.5px;font-weight:500;color:var(--dim);white-space:nowrap}
+.in-row-tag.is-bad{color:var(--bad)}
+
+@media (prefers-reduced-motion:reduce){
+  .in-card.is-fresh,.in-card.is-fresh .in-tile,.in-card.is-fresh .in-row,.in-card.is-fresh .in-ring-fill,.in-card.is-fresh .in-dots i{animation:none}
+  .in-card.is-fresh::before{display:none}
+}

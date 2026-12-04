@@ -1,0 +1,362 @@
+/* Top bar: breadcrumb or tabs left, the island in the middle, search, team and
+   tools right. The island morphs into the Today card; Team today is a popover.
+   Theme tokens only. The island is dark on every theme, like the hardware it
+   borrows from: the page background on dark themes, ink on light ones. */
+
+/* ── layout ────────────────────────────────────────────────────────────── */
+.topbar{container:topbar / inline-size}
+.tb-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,380px) minmax(0,1fr);align-items:center;column-gap:12px;
+  height:46px;min-width:0}
+/* Back and forward */
+.tb-hist{flex:none;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--surface);border:1px solid var(--border)}
+.tb-hbtn{width:32px;height:32px;flex:none;border:0;border-radius:999px;background:none;color:var(--dim);cursor:pointer;display:grid;place-items:center;
+  transition:background-color .16s var(--ease),color .16s var(--ease),transform .16s var(--ease)}
+.tb-hbtn:hover:not(:disabled){background:var(--track);color:var(--ink)}
+.tb-hbtn:active:not(:disabled){transform:scale(.92)}
+.tb-hbtn:disabled{opacity:.32;cursor:default}
+.tb-hbtn:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+/* Switchable breadcrumbs: each crumb is a button that opens its siblings */
+.tb-crumbs{gap:0;padding:0 4px;height:40px}
+.tb-crumb-wrap{display:inline-flex;align-items:center;min-width:0}
+.tb-crumb-wrap .crumb-sep{padding:0 2px}
+.tb-crumb-wrap>.crumb{padding:0 8px}
+.tb-crumb{height:32px;min-width:0;display:inline-flex;align-items:center;gap:5px;padding:0 8px 0 10px;border:0;border-radius:999px;background:none;
+  font:inherit;font-size:13px;cursor:pointer;transition:background-color .16s var(--ease)}
+.tb-crumb:hover,.tb-crumb.is-open{background:var(--track)}
+.tb-crumb:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.tb-crumb .crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-crumb-chev{display:inline-flex;color:var(--faint);opacity:.55;transition:opacity .16s var(--ease),transform .2s var(--ease)}
+.tb-crumb:hover .tb-crumb-chev{opacity:1}
+.tb-crumb.is-open .tb-crumb-chev{opacity:1;transform:rotate(180deg)}
+.tb-crumbs .ui-menu{top:calc(100% + 10px)}
+/* Page sections (Activity, Settings): a real segmented control on its own row */
+.tb-sub{display:flex;align-items:center;gap:10px;min-width:0;margin-top:12px;animation:crumbIn .3s var(--ease) backwards}
+.tb-sub .ui-seg{max-width:100%}
+.tb-left,.tb-right{display:flex;align-items:center;gap:6px;min-width:0}
+.tb-right{justify-content:flex-end;gap:2px}
+.tb-mid{display:flex;justify-content:center;min-width:0}
+.tb-rule{width:1px;height:18px;flex:none;margin:0 6px;background:var(--border)}
+.tb-btn{width:40px;height:40px;flex:none;border:0;border-radius:999px;background:none;color:var(--dim);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;transition:background-color .18s var(--ease),color .18s var(--ease)}
+.tb-btn:hover{background:var(--track);color:var(--ink)}
+.tb-search{flex:0 1 236px;min-width:40px;height:40px;display:flex;align-items:center;gap:9px;padding:0 6px 0 14px;
+  border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--dim);cursor:pointer;font:inherit;font-size:13px;
+  transition:border-color .18s var(--ease),color .18s var(--ease)}
+.tb-search:hover{border-color:var(--border-strong);color:var(--ink)}
+.tb-search span{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-search kbd{flex:none;height:26px;padding:0 9px;display:flex;align-items:center;border-radius:999px;background:var(--surface-2);
+  font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.tb-btn:focus-visible,.tb-search:focus-visible,.isl:focus-visible,.tm-stack:focus-visible,.isl-row-main:focus-visible,
+.isl-go:focus-visible,.isl-later-btn:focus-visible,.isl-up:focus-visible,.isl-icon:focus-visible,.tm-dots:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+
+/* ── the island ────────────────────────────────────────────────────────── */
+.isl-wrap{--isl-bg:var(--bg);--isl-ink:var(--ink);--isl-dim:var(--dim);--isl-track:var(--track);--isl-ring:var(--border-strong);
+  position:relative;width:100%;min-width:0;display:flex;justify-content:center}
+[data-theme="light"] .isl-wrap,[data-theme="warm"] .isl-wrap,[data-theme="mist"] .isl-wrap,[data-theme="sand"] .isl-wrap{
+  --isl-bg:var(--ink);--isl-ink:var(--bg);--isl-dim:color-mix(in oklab,var(--bg) 62%,var(--ink));
+  --isl-track:color-mix(in oklab,var(--bg) 20%,var(--ink));--isl-ring:transparent}
+.isl{--tone:var(--accent);position:relative;width:100%;max-width:380px;min-width:0;height:42px;display:flex;align-items:center;gap:10px;
+  padding:0 16px 0 5px;border:0;border-radius:999px;background:var(--isl-bg);color:var(--isl-ink);font:inherit;text-align:left;cursor:pointer;
+  box-shadow:inset 0 0 0 1px var(--isl-ring),0 10px 24px -14px rgba(0,0,0,.7);
+  transition:transform .2s var(--ease),box-shadow .2s var(--ease),opacity .18s var(--ease)}
+.isl:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px var(--isl-ring),0 14px 28px -14px rgba(0,0,0,.75)}
+.isl:active{transform:scale(.985)}
+.isl[data-ping]{animation:islPing .62s cubic-bezier(.2,1.5,.4,1) backwards}
+.isl.is-open{opacity:0;transition-duration:.1s}
+.isl.tone-bad{--tone:var(--bad)}
+.isl.tone-warn{--tone:var(--warn)}
+.isl.tone-ok{--tone:var(--ok)}
+.isl.tone-dim{--tone:var(--isl-dim)}
+.isl-ring{position:relative;width:32px;height:32px;flex:none;display:grid;place-items:center}
+.isl-arc{position:absolute;inset:0;width:32px;height:32px;transform:rotate(-90deg);overflow:visible}
+.isl-arc circle{fill:none;stroke-width:3}
+.isl-arc-track{stroke:var(--isl-track)}
+.isl-arc-fill{stroke:var(--tone);stroke-linecap:round;transition:stroke-dashoffset .6s var(--ease),stroke .3s var(--ease)}
+.isl-disc{width:22px;height:22px;border-radius:999px;display:grid;place-items:center;background:var(--isl-ink);color:var(--isl-bg)}
+.isl-disc.is-person{font-size:8.5px;font-weight:700;letter-spacing:.02em;color:var(--on-accent)}
+.isl-count{position:absolute;top:-4px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;display:grid;place-items:center;
+  background:var(--accent-fill,var(--accent));color:var(--on-accent);font-style:normal;font-size:10px;font-weight:700;
+  font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--isl-bg)}
+.isl-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;animation:islSwap .34s cubic-bezier(.2,.9,.1,1) backwards}
+.isl-text b{font-size:12.5px;font-weight:600;letter-spacing:-.1px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-text small{font-size:11px;line-height:1.25;color:var(--isl-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-stat{flex:none;display:flex;align-items:baseline;gap:5px;color:var(--tone);font-variant-numeric:tabular-nums;
+  animation:islSwap .34s cubic-bezier(.2,.9,.1,1) 40ms backwards}
+.isl-stat > span{display:inline-flex;align-items:baseline;gap:2px}
+.isl-stat b{font-size:19px;font-weight:650;letter-spacing:-.6px;line-height:1}
+.isl-stat small{font-size:10.5px;font-weight:600;opacity:.9}
+.isl-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@keyframes islSwap{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@keyframes islPing{0%{transform:scale(1)}38%{transform:scale(1.05)}100%{transform:scale(1)}}
+
+/* ── the Today card: grows out of the pill, shrinks back into it ────────── */
+/* The open card lives at the top of the app (a portal), fixed over where the pill sits: above
+   every page, the Helios dock and the chat button, below drawers and dialogs. */
+.isl-wrap.isl-port{position:fixed;z-index:68;display:block}
+.isl-catch{position:fixed;inset:0;z-index:58}
+.isl-panel{--pw:min(436px,calc(calc(100 * var(--avw)) - 32px));position:absolute;top:-2px;left:50%;z-index:59;width:var(--pw);margin-left:calc(var(--pw) / -2);
+  max-height:calc(calc(100 * var(--avh)) - 92px);display:flex;flex-direction:column;outline:none;overflow:hidden;
+  background:var(--overlay);border-radius:24px;box-shadow:inset 0 0 0 1px var(--border-strong),0 28px 70px -22px rgba(0,0,0,.65);
+  animation:islOpen .36s cubic-bezier(.2,.9,.1,1) backwards}
+.isl-panel.is-leaving{pointer-events:none;animation:islClose .17s cubic-bezier(.4,0,.9,.6) forwards}
+@keyframes islOpen{
+  from{clip-path:inset(2px calc(50% - var(--iw) / 2) calc(100% - 44px) calc(50% - var(--iw) / 2) round 21px);background-color:var(--isl-bg)}
+  to{clip-path:inset(-90px -90px -90px -90px round 24px)}}
+@keyframes islClose{
+  from{clip-path:inset(-90px -90px -90px -90px round 24px);opacity:1}
+  to{clip-path:inset(2px calc(50% - var(--iw) / 2) calc(100% - 44px) calc(50% - var(--iw) / 2) round 21px);opacity:0}}
+.isl-panel > *{animation:islIn .3s cubic-bezier(.2,.9,.1,1) backwards;animation-delay:calc(70ms + var(--i,0) * 35ms)}
+.isl-panel.is-leaving > *{animation:none}
+@keyframes islIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+.isl-head{flex:none;display:flex;align-items:center;gap:10px;padding:16px 18px 4px}
+.isl-title{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.isl-title b{font-size:16px;font-weight:650;letter-spacing:-.3px;color:var(--ink)}
+.isl-title span{font-size:13px;color:var(--dim)}
+.isl-clock{font-size:16px;font-weight:650;letter-spacing:-.3px;color:var(--ink);font-variant-numeric:tabular-nums}
+.isl-tabs{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 10px}
+.isl-icon{width:30px;height:30px;border:0;border-radius:999px;background:none;color:var(--dim);display:grid;place-items:center;cursor:pointer;
+  transition:background-color .16s var(--ease),color .16s var(--ease)}
+.isl-icon:hover{background:var(--track);color:var(--ink)}
+.isl-quiet{flex:none;display:flex;align-items:center;gap:9px;margin:0 14px 10px;padding:8px 8px 8px 12px;border-radius:14px;
+  background:var(--surface-2);color:var(--body);font-size:12.5px;line-height:1.4}
+.isl-quiet > svg{flex:none;color:var(--dim)}
+.isl-quiet span{flex:1;min-width:0}
+.isl-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 10px 10px;scrollbar-width:none}
+.isl-body::-webkit-scrollbar{display:none}
+
+/* hero: the one thing, in the accent, with its clock */
+.isl-hero{position:relative;padding:14px 16px 14px;border-radius:20px;background:var(--accent-fill,var(--accent));color:var(--on-accent);
+  animation:islHero .42s cubic-bezier(.2,.9,.1,1) backwards}
+@keyframes islHero{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.isl-hero-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.isl-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 11px 0 9px;border-radius:999px;background:var(--on-accent);
+  color:var(--accent);font-size:12px;font-weight:600;white-space:nowrap}
+.isl-chip.is-late{color:var(--bad)}
+.isl-hero-glyph{width:34px;height:34px;flex:none;border-radius:999px;display:grid;place-items:center;background:var(--on-accent);color:var(--accent)}
+.isl-hero h3{margin:12px 0 0;font-size:20px;font-weight:650;letter-spacing:-.5px;line-height:1.15;color:var(--on-accent);text-wrap:balance}
+.isl-hero p{margin:5px 0 0;font-size:13px;line-height:1.4;color:var(--on-accent-strong)}
+.isl-ticks{margin-top:14px}
+.isl-ticks-row{display:flex;align-items:flex-end;justify-content:space-between;gap:2px;height:22px}
+.isl-ticks-row i{flex:1;max-width:4px;height:17px;border-radius:2px;background:var(--on-accent-soft);transform-origin:bottom;
+  animation:islTick .5s cubic-bezier(.2,.9,.1,1) backwards;animation-delay:calc(150ms + var(--k) * 8ms)}
+.isl-ticks-row i.is-on{background:var(--on-accent-strong)}
+.isl-ticks-row i.is-now{height:22px;background:var(--on-accent)}
+@keyframes islTick{from{opacity:0;transform:scaleY(.3)}to{opacity:1;transform:none}}
+.isl-ticks-labels{display:flex;justify-content:space-between;gap:8px;margin-top:7px;font-size:11.5px;color:var(--on-accent-2);white-space:nowrap}
+.isl-ticks-labels b{font-weight:650;color:var(--on-accent)}
+.isl-hero-stat{display:flex;align-items:baseline;gap:7px;margin-top:12px}
+.isl-hero-stat b{font-size:40px;font-weight:650;letter-spacing:-1.6px;line-height:1;color:var(--on-accent);font-variant-numeric:tabular-nums}
+.isl-hero-stat span{font-size:14px;font-weight:600;color:var(--on-accent)}
+.isl-hero-stat small{margin-left:auto;font-size:11.5px;color:var(--on-accent-2)}
+.isl-hero-acts{display:flex;align-items:center;gap:8px;margin-top:14px}
+.isl-go{height:38px;display:inline-flex;align-items:center;gap:8px;padding:0 15px 0 17px;border:0;border-radius:999px;
+  background:var(--on-accent);color:var(--accent);font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;
+  transition:transform .18s var(--ease)}
+.isl-go:hover{transform:translateY(-1px)}
+.isl-go:active{transform:scale(.97)}
+.isl-go:disabled{cursor:progress;transform:none}
+.isl-later-btn{height:38px;display:inline-flex;align-items:center;gap:6px;padding:0 14px;border:1px solid var(--on-accent-soft);border-radius:999px;
+  background:none;color:var(--on-accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:background-color .16s var(--ease)}
+.isl-later-btn:hover,.isl-later-btn[aria-expanded="true"]{background:var(--on-accent-soft)}
+.isl-spin{width:13px;height:13px;flex:none;border-radius:999px;border:2px solid currentColor;border-right-color:transparent;
+  animation:trainSpin .7s linear infinite}
+.isl-hero.is-done,.isl-hero.is-clear{display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px 18px 22px}
+.isl-hero.is-clear{background:var(--surface-2);color:var(--ink)}
+.isl-hero.is-clear h3{color:var(--ink)}
+.isl-hero.is-clear p{color:var(--dim)}
+.isl-done-mark{width:46px;height:46px;border-radius:999px;display:grid;place-items:center;background:var(--on-accent);color:var(--accent);
+  animation:islMark .5s cubic-bezier(.2,1.5,.4,1) backwards}
+.isl-hero.is-clear .isl-done-mark{background:var(--accent-soft)}
+@keyframes islMark{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+
+/* the rest of the stack: a big time on the left, one action on the right */
+.isl-rows{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.isl-row{display:flex;align-items:center;gap:6px;padding:3px 7px 3px 3px;border-radius:18px;background:var(--surface-2);
+  transition:background-color .16s var(--ease);animation:islRow .34s cubic-bezier(.2,.9,.1,1) backwards;animation-delay:calc(140ms + var(--i,0) * 40ms)}
+.isl-row:hover{background:color-mix(in oklab,var(--surface-2) 70%,var(--track))}
+@keyframes islRow{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.isl-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:9px 6px 9px 11px;border:0;border-radius:15px;
+  background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.isl-when{flex:none;width:48px;display:flex;flex-direction:column;align-items:flex-start;line-height:1}
+.isl-when b{font-size:17px;font-weight:650;letter-spacing:-.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.isl-when small{margin-top:4px;font-size:10.5px;font-weight:500;color:var(--faint)}
+.isl-when.is-bad b{color:var(--bad)}
+.isl-row-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.isl-row-text b{font-size:13.5px;font-weight:600;letter-spacing:-.1px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-row-text small{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.isl-note{margin:10px 8px 0;font-size:12px;color:var(--dim)}
+.isl-later{margin-top:14px}
+.isl-later h4{display:flex;align-items:center;gap:7px;margin:0 8px 4px;font-size:12.5px;font-weight:600;color:var(--body)}
+.isl-later h4 span{font-weight:500;color:var(--faint)}
+.isl-row-main.is-meet{width:100%;padding:9px 12px 9px 11px;border-radius:16px;animation:islRow .34s cubic-bezier(.2,.9,.1,1) .2s backwards;
+  transition:background-color .16s var(--ease)}
+.isl-row-main.is-meet:hover{background:var(--surface-2)}
+.isl-soon{flex:none;font-size:11.5px;font-weight:600;color:var(--accent);white-space:nowrap}
+
+/* updates: for your information, newest first */
+.isl-ups{display:flex;flex-direction:column;gap:2px}
+.isl-up{position:relative;display:flex;align-items:flex-start;gap:11px;width:100%;padding:11px 30px 11px 10px;border:0;border-radius:16px;
+  background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .16s var(--ease);
+  animation:islRow .3s cubic-bezier(.2,.9,.1,1) backwards;animation-delay:calc(60ms + var(--i,0) * 35ms)}
+.isl-up:hover{background:var(--surface-2)}
+.isl-up-bot{width:30px;height:30px;flex:none;border-radius:999px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+.isl-up-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.45;color:var(--dim)}
+.isl-up-text b{font-weight:600;color:var(--ink)}
+.isl-up.is-new .isl-up-text{color:var(--body)}
+.isl-up-text small{font-size:11.5px;color:var(--faint)}
+.isl-up-dot{position:absolute;right:13px;top:18px;width:7px;height:7px;border-radius:999px;background:var(--accent)}
+
+.isl-foot{flex:none;display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 10px 9px 18px;border-top:1px solid var(--border)}
+.isl-foot-note,.isl-notice{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);white-space:nowrap}
+.isl-notice{color:var(--body);animation:islIn .26s var(--ease) backwards}
+.isl-notice span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.isl-foot-note button,.isl-notice button{flex:none;border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+
+/* ── team today ────────────────────────────────────────────────────────── */
+.tm{position:relative;flex:none}
+.tm-stack{display:flex;align-items:center;height:40px;padding:0 10px 0 13px;border:0;border-radius:999px;background:none;cursor:pointer;
+  transition:background-color .18s var(--ease)}
+.tm-stack:hover,.tm-stack.is-open{background:var(--track)}
+.tm-av{--p:var(--border-strong);position:relative;width:28px;height:28px;flex:none;border-radius:999px;display:grid;place-items:center;
+  font-size:9.5px;font-weight:700;letter-spacing:.02em;color:var(--on-accent);
+  box-shadow:0 0 0 2px var(--panel,var(--bg)),0 0 0 3.5px var(--p)}
+[data-theme="light"] .tm-av,[data-theme="warm"] .tm-av,[data-theme="mist"] .tm-av,[data-theme="sand"] .tm-av{color:var(--ink)}
+.tm-av.is-online{--p:var(--ok)}
+.tm-av.is-away{--p:var(--warn)}
+.tm-stack .tm-av+.tm-av{margin-left:-5px}
+.tm-more{background:var(--surface-2);color:var(--dim);--p:transparent}
+.tm-pop{position:absolute;right:-6px;top:calc(100% + 10px);z-index:60;width:min(380px,calc(calc(100 * var(--avw)) - 32px));padding:8px;border-radius:22px;
+  background:var(--overlay);box-shadow:inset 0 0 0 1px var(--border-strong),0 26px 70px -20px rgba(0,0,0,.6);
+  transform-origin:top right;animation:tmIn .2s cubic-bezier(.2,.9,.1,1) backwards}
+@keyframes tmIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.tm-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 10px 10px}
+.tm-head b{font-size:15px;font-weight:650;letter-spacing:-.2px;color:var(--ink)}
+.tm-head span{font-size:12px;color:var(--dim)}
+.tm-cover{margin:0 10px 8px;padding:8px 11px;border-radius:12px;background:var(--accent-faint);color:var(--body);font-size:12px}
+.tm-list{display:flex;flex-direction:column;gap:2px}
+.tm-row{display:flex;align-items:flex-start;gap:12px;padding:10px;border-radius:16px;transition:background-color .16s var(--ease);
+  animation:islRow .3s cubic-bezier(.2,.9,.1,1) backwards;animation-delay:calc(40ms + var(--i,0) * 35ms)}
+.tm-row:hover{background:var(--surface-2)}
+.tm-row > .tm-av{width:34px;height:34px;margin-top:1px;font-size:11px;box-shadow:0 0 0 2px var(--overlay),0 0 0 3.5px var(--p)}
+.tm-who{flex:1;min-width:0}
+.tm-name{display:flex;align-items:baseline;gap:7px;min-width:0}
+.tm-name b{font-size:13.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+.tm-name span{min-width:0;font-size:11.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-line{margin-top:2px;font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-next{margin-top:3px;font-size:12px;line-height:1.4;color:var(--body)}
+.tm-next.is-none{color:var(--faint)}
+.tm-sent{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font-size:12px;line-height:1.4;color:var(--ok)}
+.tm-sent svg{flex:none;margin-top:2px}
+.tm-compose{display:flex;align-items:center;gap:6px;margin-top:8px;padding:3px 3px 3px 12px;border:1px solid var(--border-strong);border-radius:999px;
+  background:var(--surface);transition:border-color .16s var(--ease);animation:islIn .22s var(--ease) backwards}
+.tm-compose:focus-within{border-color:var(--accent-line)}
+.tm-compose input{flex:1;min-width:0;height:28px;border:0;background:none;outline:none;font:inherit;font-size:12.5px;color:var(--ink)}
+.tm-compose button{width:28px;height:28px;flex:none;border:0;border-radius:999px;background:var(--accent-fill,var(--accent));color:var(--on-accent);
+  display:grid;place-items:center;cursor:pointer}
+.tm-compose button:disabled{opacity:.4;cursor:default}
+.tm-acts{flex:none;display:flex;align-items:center;gap:2px}
+.tm-dots{width:28px;height:28px;border:0;border-radius:999px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer}
+.tm-dots:hover,.tm-dots[aria-expanded="true"]{background:var(--track);color:var(--ink)}
+.tm-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px;padding:8px 2px 2px 10px;border-top:1px solid var(--border)}
+.tm-foot span{font-size:11.5px;color:var(--faint)}
+
+/* ── narrower bars: search first, then the island's second line, then its words ── */
+@container topbar (max-width:1080px){
+  .tb-search{flex:none;width:40px;padding:0;justify-content:center}
+  .tb-search span,.tb-search kbd{display:none}
+}
+@container topbar (max-width:900px){
+  .tb-row{grid-template-columns:minmax(0,1fr) minmax(160px,280px) auto}
+  .isl-text small{display:none}
+  .tb-crumb-wrap:not(:last-child){display:none}
+  .tb-crumb-wrap .crumb-sep{display:none}
+}
+@container topbar (max-width:640px){
+  .tb-row{grid-template-columns:minmax(0,1fr) auto auto}
+  .tb-hist{display:none}
+  .isl{width:auto;padding-right:14px}
+  .isl-text{display:none}
+  .tm-stack .tm-av:nth-child(n+2){display:none}
+}
+/* Phones: the page title sits right under the bar, so the crumbs step aside and
+   the island leads. The collapse chevron goes too while the bar is open. */
+@container topbar (max-width:480px){
+  .tb-row{grid-template-columns:auto minmax(0,1fr);column-gap:8px}
+  .tb-left,.tb-rule{display:none}
+  .tb-mid{justify-content:flex-start}
+  .topbar[data-bar="open"] .tb-barbtn{display:none}
+}
+/* An agent's news shows its face in the pill, on nothing: the face is its own disc. */
+.isl-disc.is-face{background:none}
+
+/* ── the crew: the agents behind the notifications ─────────────────────── */
+/* In the pill: one dot per agent in its own colour; the ones at work breathe. */
+.isl-crew{flex:none;display:grid;grid-template-columns:repeat(2,6px);gap:3px;margin-left:2px}
+.isl-crew i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.isl-crew i.is-busy{animation:islCrew 1.8s ease-in-out infinite;animation-delay:calc(var(--k,0) * .22s)}
+@keyframes islCrew{0%,100%{opacity:1;transform:none}50%{opacity:.4;transform:scale(.78)}}
+/* Who raised it: the hero keeps the face in a well; a row leads with it. */
+.isl-hero-by{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:50%;background:color-mix(in srgb,var(--bg) 78%,transparent);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.35)}
+.isl-row-by{flex:none;width:28px;height:28px;display:grid;place-items:center}
+.isl-row-dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.isl-row-dot.is-bad{background:var(--bad)}
+/* One line per row: who, what, when. The rest is in the item itself (press it). */
+.isl-row-main{gap:10px;padding:7px 6px 7px 7px}
+.isl-row-when{flex:none;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.isl-row-when.is-bad{color:var(--bad)}
+/* The hero says when once, in its chip: the bar under it needs no words. */
+.isl-ticks-labels{display:none}
+.isl-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:34px;margin-top:6px;border:0;border-radius:12px;background:none;
+  font:inherit;font-size:12.5px;color:var(--dim);cursor:pointer;transition:background-color .16s var(--ease),color .16s var(--ease)}
+.isl-more:hover{background:var(--surface-2);color:var(--ink)}
+.isl-more:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+/* One quiet line: how many agents are at work. It opens Agents. */
+.isl-crewline{flex:none;display:flex;align-items:center;gap:10px;height:38px;margin:2px 12px 0;padding:0 12px 0 8px;border:0;border-radius:14px;background:none;
+  font:inherit;font-size:12.5px;color:var(--dim);text-align:left;cursor:pointer;transition:background-color .16s var(--ease),color .16s var(--ease)}
+.isl-crewline:hover{background:var(--surface-2);color:var(--ink)}
+.isl-crewline>span:nth-child(2){flex:1;min-width:0}
+.isl-crewline svg{flex:none;color:var(--faint)}
+.isl-crewline:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
+.isl-crew-stack{flex:none;display:flex;align-items:center}
+.isl-crew-stack>span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--bg);margin-left:-7px}
+.isl-crew-stack>span:first-child{margin-left:0}
+/* Ask Helios from the card. */
+.isl-ask{flex:none;display:flex;align-items:center;gap:8px;height:44px;margin:6px 12px 12px;padding:0 6px 0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.18);transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
+.isl-ask:focus-within{border-color:var(--accent-line);box-shadow:inset 0 2px 5px rgba(0,0,0,.18),0 0 0 3px var(--accent-faint)}
+.isl-ask input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;font-size:13.5px;color:var(--ink)}
+.isl-ask input::placeholder{color:var(--faint)}
+.isl-ask button{flex:none;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--track);color:var(--faint);cursor:default;
+  transition:background-color .18s var(--ease),color .18s var(--ease),transform .18s var(--ease)}
+.isl-ask button.is-ready{background:var(--pill-bg);color:var(--pill-ink);cursor:pointer}
+.isl-ask button.is-ready:active{transform:scale(.92)}
+@container topbar (max-width:900px){.isl-crew{display:none}}
+@media (prefers-reduced-motion:reduce){.isl-crew i{animation:none !important}}
+
+/* ── a little weight: the pill is a capsule you could pick up, the main button a key you press ── */
+.isl{background-image:linear-gradient(to bottom,rgba(255,255,255,.075),rgba(255,255,255,0) 48%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(0,0,0,.45),0 1px 1px rgba(0,0,0,.35),0 10px 24px -10px rgba(0,0,0,.6)}
+.isl-go{box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 0 rgba(0,0,0,.22),0 8px 16px -8px rgba(0,0,0,.5)}
+.isl-go:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 5px rgba(0,0,0,.35)}
+.isl-row{box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+
+/* ── an agent in the hero slot: at work, done, or stuck ─────────────────────
+   Same slot as any hero item, drawn as the agent itself: the face on the left, what it is
+   doing (or what went wrong, or what it did) on the right, lit from below in the state colour. */
+.isl-hero.is-bot{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px;min-height:118px;padding:16px 18px 16px 16px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--ink);overflow:hidden}
+.isl-bot-face{display:grid;place-items:center;line-height:0;animation:islBotIn .5s cubic-bezier(.3,1.35,.45,1) backwards}
+@keyframes islBotIn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+.isl-bot-body{min-width:0;display:flex;flex-direction:column;gap:6px}
+.isl-bot-body>small{font-size:12px;color:var(--dim)}
+.isl-hero.is-bot h3{margin:0;font-size:18px;color:var(--ink)}
+.isl-hero.is-bot p{margin:0;font-size:12.5px;color:var(--dim)}
+.isl-bot-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.isl-bot-chips .ac{height:28px;padding:0 10px 0 5px;font-size:12px}
+/* in the pill, the step in hand sits where the second line was */
+.isl-text.is-work .as{--as-pitch:15px}
+.isl-text.is-work .as-row{gap:6px;font-size:11px;letter-spacing:0}
+.isl-text.is-work .as-row svg{width:11px;height:11px}
+@media (prefers-reduced-motion:reduce){.isl-bot-face{animation:none}}

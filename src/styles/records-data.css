@@ -1,0 +1,115 @@
+/* Records › Data (pages/RecordsData.tsx): the tools that used to be silos, as connectors feeding
+   one database, and each team's tables hanging off it. Theme tokens only, with two exceptions that
+   are the same on every theme: a connector's stage is dark like a screen, and a brand logo sits on
+   the colour its own app icon uses. --dc is a team's colour. */
+.rd-stage{display:flex;flex-direction:column;align-items:center;padding:8px 0 4px}
+.rd-cap{margin:0 0 16px;font-size:12.5px;color:var(--faint)}
+.rd-cap:not(:first-child){margin-top:14px}
+
+/* ── connectors: the tool's logo, the company, and its data streaming between ── */
+.cn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;width:100%}
+.cn{min-width:0;display:flex;flex-direction:column;padding:8px 8px 14px;border-radius:26px;background:var(--surface);border:1px solid var(--border);box-shadow:var(--card-shadow);
+  animation:rowIn .45s var(--ease) backwards;animation-delay:calc(var(--i) * 60ms);transition:border-color .2s var(--ease),transform .25s var(--ease)}
+.cn:hover{border-color:var(--border-strong);transform:translateY(-2px)}
+/* The stage is dark on every theme, like a screen. The accent lights it from behind the stream,
+   a little towards the company, and a grid of dots comes up on that side. --from and --to are the
+   two tiles' centres (set by RecordsData.tsx, which hands the stream the same two). */
+.cn-hero{--from:26%;--to:74%;position:relative;height:136px;overflow:hidden;isolation:isolate;border-radius:19px;
+  background:
+    radial-gradient(30% 22% at 50% 50%,color-mix(in srgb,var(--accent) 52%,transparent) 0%,transparent 100%),
+    radial-gradient(64% 135% at 60% 50%,color-mix(in srgb,var(--accent) 44%,#060a0d) 0%,color-mix(in srgb,var(--accent) 13%,#060a0d) 48%,#060a0d 100%)}
+.cn-hero::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(circle,rgba(255,255,255,.17) 1px,transparent 1.4px);background-size:9px 9px;
+  -webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.3) 0,transparent 28%,transparent 48%,#000 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,.3) 0,transparent 28%,transparent 48%,#000 100%)}
+/* The stream (components/DataStream.tsx): code running out of the tool and into the company like
+   water through a narrowing. It takes its colour and its typeface from here. */
+.cn-stream{position:absolute;inset:0;z-index:1;display:block;width:100%;height:100%;pointer-events:none;
+  font-family:var(--mono);color:color-mix(in srgb,var(--accent) 36%,#fff)}
+.cn-tile{position:absolute;z-index:2;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;display:grid;place-items:center;border-radius:19px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 0 1px rgba(255,255,255,.07),0 12px 26px -8px rgba(0,0,0,.7)}
+.cn-tile.is-src{left:var(--from);background:#fff}
+.cn-tile.is-co{left:var(--to);background:linear-gradient(to bottom,color-mix(in srgb,var(--accent) 86%,#fff),var(--accent));color:var(--on-accent);
+  font-size:27px;font-weight:700;letter-spacing:-.5px;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 0 0 1px rgba(255,255,255,.07),0 12px 26px -8px rgba(0,0,0,.7)}
+
+.cn-body{flex:1;display:flex;flex-direction:column;padding:14px 10px 0}
+.cn-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cn-top h3{min-width:0;margin:0;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;letter-spacing:-.25px;color:var(--ink);white-space:nowrap}
+.cn-top h3 svg{flex:none;color:var(--faint)}
+.cn-last{margin:3px 0 0;font-size:12px;color:var(--faint)}
+.cn-brings{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--body);text-wrap:pretty}
+.cn-note{margin:6px 0 0;font-size:12.5px;line-height:1.5;color:var(--dim);text-wrap:pretty}
+/* What it holds: one figure each, the number first. */
+.cn-holds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:14px 0 0;border-radius:14px;overflow:hidden;background:var(--border);border:1px solid var(--border)}
+.cn-holds>div{min-width:0;display:flex;flex-direction:column;gap:2px;padding:9px 11px;background:var(--surface)}
+.cn-holds dd{margin:0;font-size:17px;font-weight:600;letter-spacing:-.5px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.cn-holds dt{font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cn-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:14px}
+.cn-feeds{min-width:0;display:flex;flex-wrap:wrap;gap:5px}
+.cn-feed{height:26px;padding:0 10px;border:1px solid var(--border);border-radius:999px;background:var(--surface-2);font:inherit;font-size:12px;color:var(--body);cursor:pointer;
+  transition:background-color .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
+.cn-feed:hover{background:var(--track);color:var(--ink);border-color:var(--border-strong)}
+.cn-feed:focus-visible{outline:2px solid var(--accent-line);outline-offset:2px}
+.cn-by{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--faint);white-space:nowrap}
+.cn-foot .ui-btn{flex:none}
+
+.rd-stem,.rd-trunk{position:relative;display:block;width:1px;background:var(--border-strong)}
+.rd-stem{height:44px}
+.rd-trunk{height:30px}
+/* what was locked in each silo, on its way down */
+.rd-stem::after,.rd-trunk::after{content:"";position:absolute;left:-2.5px;top:0;width:6px;height:6px;border-radius:50%;background:var(--st,var(--accent));
+  animation:rdFlow 2.6s cubic-bezier(.5,0,.6,1) infinite;animation-delay:calc(var(--i,0) * -.52s)}
+.rd-stem::after{--d:38px}
+.rd-trunk::after{--d:24px}
+@keyframes rdFlow{0%{transform:translateY(0);opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translateY(var(--d));opacity:0}}
+
+/* the one database */
+.rd-core{position:relative;display:flex;align-items:center;gap:18px;width:min(640px,100%);padding:18px 24px 18px 18px;border-radius:26px;
+  background:var(--surface);border:1px solid color-mix(in srgb,var(--accent) 34%,var(--border));box-shadow:var(--card-shadow);animation:springIn .55s var(--ease) .2s both}
+.rd-core-tile{position:relative;width:68px;height:68px;flex:none;display:grid;place-items:center;border-radius:20px;background:var(--accent-soft);color:var(--accent)}
+.rd-core-tile::after{content:"";position:absolute;inset:-5px;border-radius:24px;border:1px solid var(--accent-line);animation:haloPulse 3.2s ease-in-out infinite}
+.rd-core h2{margin:0;font-size:19px;font-weight:600;letter-spacing:-.4px;color:var(--ink)}
+.rd-core p{margin:5px 0 0;max-width:52ch;font-size:13px;line-height:1.5;color:var(--dim)}
+.rd-core-syncs{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:11.5px;color:var(--faint)}
+.rd-core-syncs>span:first-child{margin-right:2px}
+.rd-sync{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;background:#fff;box-shadow:0 0 0 1px var(--border)}
+
+/* each team's tables */
+.rd-mods{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;width:100%;padding-top:22px}
+.rd-mods::before{content:"";position:absolute;top:0;left:calc(50% / var(--n));right:calc(50% / var(--n));height:1px;background:var(--border-strong)}
+.rd-mod{position:relative;min-width:0;display:flex;flex-direction:column;gap:10px;padding:14px 10px 12px;border-radius:22px;background:var(--surface);
+  border:1px solid var(--border);animation:rowIn .45s var(--ease) both;animation-delay:calc(var(--i) * 50ms + 260ms);transition:border-color .2s var(--ease)}
+.rd-mod::before{content:"";position:absolute;left:50%;top:-23px;width:1px;height:22px;background:var(--border-strong);transition:background-color .2s var(--ease)}
+.rd-mod.is-on{border-color:color-mix(in srgb,var(--dc) 50%,var(--border))}
+.rd-mod.is-on::before{background:var(--dc)}
+.rd-mod header{display:flex;align-items:center;gap:8px;padding:0 6px;min-width:0}
+.rd-mod header i{width:9px;height:9px;flex:none;border-radius:3px;background:var(--dc)}
+.rd-mod h3{flex:1;min-width:0;margin:0;font-size:13.5px;font-weight:600;letter-spacing:-.2px;line-height:1.2;color:var(--ink)}
+.rd-mod header span{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.rd-mod ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.rd-tbl{display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 8px;border-radius:10px;cursor:default;outline:0;
+  transition:background-color .15s var(--ease)}
+.rd-tbl-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.rd-tbl b{min-width:0;font-size:12.5px;font-weight:500;line-height:1.25;color:var(--body)}
+/* how many rows it holds, and the tool they come from */
+.rd-tbl small{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}
+.rd-tbl-src{width:15px;height:15px;display:grid;place-items:center;border-radius:4px;background:#fff}
+.rd-tbl-dots{flex:none;display:flex;gap:3px}
+.rd-tbl-dots i{width:7px;height:7px;border-radius:50%}
+.rd-tbl.is-on,.rd-tbl:focus-visible{background:color-mix(in srgb,var(--dc) 12%,transparent)}
+.rd-tbl.is-on b,.rd-tbl:focus-visible b{color:var(--ink)}
+.rd-who{margin:auto 0 0;padding:8px 6px 0;border-top:1px solid var(--border);font-size:11.5px;line-height:1.4;color:var(--faint);min-height:2.8em}
+.rd-mod.is-on .rd-who{color:var(--dim)}
+
+@container page (max-width:1080px){
+  .rd-mods{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));padding-top:0}
+  .rd-mods::before,.rd-mod::before{display:none}
+}
+@container page (max-width:560px){
+  .rd-core{flex-direction:column;align-items:flex-start}
+  .cn-foot{flex-direction:column;align-items:flex-start}
+}
+@media (prefers-reduced-motion:reduce){
+  .cn,.rd-mod,.rd-core{animation:none}
+  .cn:hover{transform:none}
+  .rd-stem::after,.rd-trunk::after,.rd-core-tile::after{animation:none;opacity:0}
+}
