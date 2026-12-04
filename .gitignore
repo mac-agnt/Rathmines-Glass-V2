@@ -5,3 +5,4 @@ dist
 *.tsbuildinfo
 .vercel
 .superpowers/
+.env*
